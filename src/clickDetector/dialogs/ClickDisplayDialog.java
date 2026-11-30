@@ -6,6 +6,7 @@ import java.awt.FlowLayout;
 import java.awt.Frame;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
+import java.awt.GridLayout;
 import java.awt.Window;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
@@ -46,7 +47,9 @@ public class ClickDisplayDialog extends PamDialog implements ActionListener {
 	
 	private ClickControl clickControl;
 	
-	private JRadioButton showBearing, showAmplitude, showICI, showSlant;
+	private JRadioButton showBearing, showAmplitude, showICI, showSlant, showDual, showFused;
+	private JComboBox<String> fusedModes;
+	private JCheckBox showTethers;
 	private JTextField minICI, maxICI, amplitudeRange0, amplitudeRange1, hGridiLines;
 	private JCheckBox trackedClickMarkers;
 	private JCheckBox view360;
@@ -81,6 +84,8 @@ public class ClickDisplayDialog extends PamDialog implements ActionListener {
 		showAmplitude.addActionListener(this);
 		showICI.addActionListener(this);
 		showSlant.addActionListener(this);
+		showDual.addActionListener(this);
+		showFused.addActionListener(this);
 		logICIScale.addActionListener(this);
 
 		setDialogComponent(p);
@@ -135,6 +140,8 @@ public class ClickDisplayDialog extends PamDialog implements ActionListener {
 		int nG = 0;
 		switch(vScale) {
 		case BTDisplayParameters.DISPLAY_BEARING:
+		case BTDisplayParameters.DISPLAY_DUAL:
+		case BTDisplayParameters.DISPLAY_FUSED:
 			nG = btDisplayParameters.nBearingGridLines;
 			break;
 		case BTDisplayParameters.DISPLAY_AMPLITUDE:
@@ -151,6 +158,8 @@ public class ClickDisplayDialog extends PamDialog implements ActionListener {
 		else if (showAmplitude.isSelected()) return BTDisplayParameters.DISPLAY_AMPLITUDE;
 		else if (showICI.isSelected()) return BTDisplayParameters.DISPLAY_ICI;
 		else if (showSlant.isSelected()) return BTDisplayParameters.DISPLAY_SLANT;
+		else if (showDual.isSelected()) return BTDisplayParameters.DISPLAY_DUAL;
+		else if (showFused.isSelected()) return BTDisplayParameters.DISPLAY_FUSED;
 		return BTDisplayParameters.DISPLAY_BEARING;
 	}
 
@@ -170,13 +179,19 @@ public class ClickDisplayDialog extends PamDialog implements ActionListener {
 		minICI.setEnabled(logICIScale.isSelected());
 		amplitudeRange0.setEnabled(vS == BTDisplayParameters.DISPLAY_AMPLITUDE);
 		amplitudeRange1.setEnabled(vS == BTDisplayParameters.DISPLAY_AMPLITUDE);
-		view360.setEnabled(vS == BTDisplayParameters.DISPLAY_BEARING && array2D);
+		boolean hasBearing = vS == BTDisplayParameters.DISPLAY_BEARING || BTDisplayParameters.isCombinedScale(vS);
+		view360.setEnabled(hasBearing && array2D);
+		showSlant.setEnabled(array2D);
+		showDual.setEnabled(array2D);
+		showFused.setEnabled(array2D);
+		fusedModes.setEnabled(vS == BTDisplayParameters.DISPLAY_FUSED);
+		showTethers.setEnabled(vS == BTDisplayParameters.DISPLAY_FUSED);
 		if (array2D == false) {
 			view360.setSelected(false);
 //			bearingToArray.setSelected(true);
 //			bearingToShip.setSelected(false);
 		}
-		angleTypes.setEnabled(vS == BTDisplayParameters.DISPLAY_BEARING || vS == BTDisplayParameters.DISPLAY_SLANT);
+		angleTypes.setEnabled(hasBearing || vS == BTDisplayParameters.DISPLAY_SLANT);
 //		bearingToArray.setEnabled(vS == BTDisplayParameters.DISPLAY_BEARING && array2D);
 //		bearingToShip.setEnabled(vS == BTDisplayParameters.DISPLAY_BEARING && array2D);
 		
@@ -196,15 +211,24 @@ public class ClickDisplayDialog extends PamDialog implements ActionListener {
 			showAmplitude = new JRadioButton("Amplitude");
 			showICI = new JRadioButton("ICI");
 			showSlant = new JRadioButton("Slant Angle");
+			showDual = new JRadioButton("Bearing + Slant (stacked)");
+			showDual.setToolTipText("Bearing and slant angle in two ribbons sharing the time axis (planar and volumetric arrays only)");
+			showFused = new JRadioButton("Bearing + Slant (overlaid)");
+			showFused.setToolTipText("Bearing on the left axis and slant angle on the right axis of a single panel (planar and volumetric arrays only)");
 			angleTypes = new JComboBox<String>();
 			g.add(showBearing);
 			g.add(showAmplitude);
 			g.add(showICI);
 			g.add(showSlant);
+			g.add(showDual);
+			g.add(showFused);
+			t.setLayout(new GridLayout(2, 3));
 			t.add(showBearing);
 			t.add(showAmplitude);
 			t.add(showICI);
 			t.add(showSlant);
+			t.add(showDual);
+			t.add(showFused);
 			
 			JPanel p = new JPanel();
 			p.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
@@ -246,6 +270,19 @@ public class ClickDisplayDialog extends PamDialog implements ActionListener {
 //			ButtonGroup bbg = new ButtonGroup();
 //			bbg.add(bearingToArray);
 //			bbg.add(bearingToShip);
+			c.gridy++;
+			c.gridx = 0;
+			c.gridwidth = 1;
+			p.add(new JLabel("Overlaid view shows ", JLabel.RIGHT), c);
+			c.gridx++;
+			c.gridwidth = 2;
+			fusedModes = new JComboBox<String>(BTDisplayParameters.fusedModeNames);
+			fusedModes.setToolTipText("Space or Tab cycles these options when the display has keyboard focus");
+			p.add(fusedModes, c);
+			c.gridx += 2;
+			c.gridwidth = 2;
+			p.add(showTethers = new JCheckBox("Tether points"), c);
+			showTethers.setToolTipText("Draw a faint line between the bearing and slant angle points of each click");
 			c.gridy++;
 			c.gridx = 0;
 			c.gridwidth = 3;
@@ -304,6 +341,10 @@ public class ClickDisplayDialog extends PamDialog implements ActionListener {
 			showAmplitude.setSelected(btDisplayParameters.VScale == BTDisplayParameters.DISPLAY_AMPLITUDE);
 			showICI.setSelected(btDisplayParameters.VScale == BTDisplayParameters.DISPLAY_ICI);
 			showSlant.setSelected(btDisplayParameters.VScale == BTDisplayParameters.DISPLAY_SLANT);
+			showDual.setSelected(btDisplayParameters.VScale == BTDisplayParameters.DISPLAY_DUAL);
+			showFused.setSelected(btDisplayParameters.VScale == BTDisplayParameters.DISPLAY_FUSED);
+			fusedModes.setSelectedIndex(Math.max(0, Math.min(btDisplayParameters.fusedMode, BTDisplayParameters.fusedModeNames.length - 1)));
+			showTethers.setSelected(!btDisplayParameters.hideTethers);
 			logICIScale.setSelected(btDisplayParameters.logICIScale);
 			logICIScale.setToolTipText("Feature under development");
 			showUnassignedICI.setSelected(btDisplayParameters.showUnassignedICI);
@@ -341,10 +382,14 @@ public class ClickDisplayDialog extends PamDialog implements ActionListener {
 				btDisplayParameters.amplitudeRange[0] = Double.valueOf(amplitudeRange0.getText());
 				btDisplayParameters.amplitudeRange[1] = Double.valueOf(amplitudeRange1.getText());
 				btDisplayParameters.angleRotation = angleTypes.getSelectedIndex();
+				btDisplayParameters.fusedMode = fusedModes.getSelectedIndex();
+				btDisplayParameters.hideTethers = !showTethers.isSelected();
 				
 				int nG = Integer.valueOf(hGridiLines.getText());
 				switch(btDisplayParameters.VScale) {
 				case BTDisplayParameters.DISPLAY_BEARING:
+				case BTDisplayParameters.DISPLAY_DUAL:
+				case BTDisplayParameters.DISPLAY_FUSED:
 					btDisplayParameters.nBearingGridLines = nG;
 					break;
 				case BTDisplayParameters.DISPLAY_AMPLITUDE:
@@ -610,7 +655,7 @@ public class ClickDisplayDialog extends PamDialog implements ActionListener {
 			setHorzGrid(getVScale());
 			enableControls();
 		}		
-		else if (e.getSource() == showSlant) {
+		else if (e.getSource() == showSlant || e.getSource() == showDual || e.getSource() == showFused) {
 			setHorzGrid(getVScale());
 			enableControls();
 		}

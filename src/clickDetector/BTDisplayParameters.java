@@ -17,6 +17,14 @@ public class BTDisplayParameters implements Serializable, Cloneable, ManagedPara
 	static public final int DISPLAY_ICI       = 1;
 	static public final int DISPLAY_AMPLITUDE = 2;
 	static public final int DISPLAY_SLANT = 3;
+	static public final int DISPLAY_DUAL = 4;  // stacked bearing + slant angle
+	static public final int DISPLAY_FUSED = 5; // overlaid bearing + slant angle
+
+	// Overlaid (DISPLAY_FUSED) sub-modes, cycled with Space or Tab.
+	static public final int FUSED_BOTH = 0;
+	static public final int FUSED_BEARING_ONLY = 1;
+	static public final int FUSED_SLANT_ONLY = 2;
+	public static final String[] fusedModeNames = {"Bearing and slant angle", "Bearing only", "Slant angle only"};
 	
 	//make legacy flags the same as the current flags. 
 	static public final int COLOUR_BY_TRAIN = ClickSymbolOptions.COLOUR_BY_SUPERDET;
@@ -56,6 +64,13 @@ public class BTDisplayParameters implements Serializable, Cloneable, ManagedPara
 //	public boolean showANDEvents = true;
 	public boolean logICIScale;
 	public int angleRotation = ROTATE_TOARRAY;
+	public int fusedMode = FUSED_BOTH;
+	// Inverted so settings serialised before this field existed default to showing tethers.
+	public boolean hideTethers = false;
+
+	public static boolean isCombinedScale(int vScale) {
+		return vScale == DISPLAY_DUAL || vScale == DISPLAY_FUSED;
+	}
 	
 //	/*
 //	 * Show all unidentified species.
