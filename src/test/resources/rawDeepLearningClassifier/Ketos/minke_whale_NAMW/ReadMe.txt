@@ -46,3 +46,20 @@ Results (25/09/2026), compared to the whole file denoised python scores:
   (104 segments).
 
 Both models use identical weights - only the metadata (audio_repr.json) inside the zip differs.
+
+Continuous version of the model (model_NAMW_20240523_cont.ktpb)
+This uses the 5 s metadata (audio_repr_pg_cont.json) but the median_equalizer transform has a 30 s window
+and "contparams": {"timewindow": 30.0, "lookahead": 5.0}. PAMGuard buffers the raw sound data and the median
+equalizer uses the 25 s of data before and 5 s after each time bin, so the segmenter can be set up as normal
+(e.g. a 5 s segment with any hop). Results are delayed by 5 s. The python detector uses a 60 s window centred
+on each time bin, which would delay results by 30 s.
+
+Results (28/11/2026), compared to the whole file denoised python scores, 2 s hop (445 segments):
+- Continuous transforms vs transforming the whole file at once: max difference 1e-6.
+- 30 s window, 5 s lookahead (the continuous model): 73.3% within 0.1, 90.1% agree at 0.5, mean abs diff 0.10.
+- Offline experiments with the same transforms (% agree at 0.5):
+  trailing windows (no lookahead): 5 s 84.0%, 10 s 87.4%, 15 s 88.5%, 20 s 87.2%, 30 s 86.1%, 45 s 82.5%,
+  60 s 78.2%, 90 s 79.3%, 120 s 78.4%.
+  30 s window with lookahead: 2.5 s 88.1%, 5 s 90.1%, 10 s 92.4%. 60 s window with lookahead: 5 s 81.1%,
+  10 s 85.2%, 20 s 93.3%, 30 s (centred, as python) 100%.
+For comparison, applying the median equalizer to each 5 s segment agrees 83.4% of the time.

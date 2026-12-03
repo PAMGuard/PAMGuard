@@ -127,6 +127,17 @@
 										<prefix>/usr/share/pamguard</prefix>
 									</mapper>
 								</data>
+								<!---Launcher script which works out the display scale before starting Java-->
+								<data>
+									<src>
+										${basedir}/build/deb/pamguard.sh</src>
+									<type>file</type>
+									<mapper>
+										<type>perm</type>
+										<prefix>/usr/share/pamguard</prefix>
+										<filemode>755</filemode>
+									</mapper>
+								</data>
 								<!---THe desktop file will create a PAMGuard icon in the applications tray-->
 								<data>
 									<src>
@@ -259,10 +270,9 @@
 					<!--There is an issue with coide signing in the macosappbundler-maven-plugin. Details of the issue are here.
 					https://developer.apple.com/library/archive/qa/qa1940/_index.html  
 					To get round this run a script afterwards which signs the .app and create an alternative dmg file which is signed  -->
-					<!-- App sepecific passowrd aqnu-fcyf-itol-dsgq -->
 
 
-					<!--<plugin>
+					<plugin>
 						<groupId>org.codehaus.mojo</groupId>
 						<artifactId>exec-maven-plugin</artifactId>
 						<version>3.5.0</version>
@@ -281,7 +291,7 @@
 					            </configuration>
 							</execution>
 						</executions>
-					</plugin>-->
+					</plugin>
 
 				</plugins>
 			</build>
@@ -375,6 +385,16 @@
 										<exclude>test/resources/**</exclude> <!--
 										get rid of deep learning moduels and wav
 										files used for unit tests -->
+									</excludes>
+								</filter>
+								<!-- netcdfAll bundles an old (2019) copy of JNA whose
+								native library is Intel only. Leave it out so that
+								the JNA dependency above is the only one, otherwise
+								JNA fails to load on Apple silicon Macs. -->
+								<filter>
+									<artifact>edu.ucar:netcdfAll</artifact>
+									<excludes>
+										<exclude>com/sun/jna/**</exclude>
 									</excludes>
 								</filter>
 							</filters>
@@ -1029,14 +1049,14 @@
 		<dependency>
 			<groupId>net.java.dev.jna</groupId>
 			<artifactId>jna</artifactId>
-			<version>5.5.0</version>
+			<version>5.17.0</version>
 		</dependency>
 
 		<!-- https://mvnrepository.com/artifact/net.java.dev.jna/jna-platform -->
 		<dependency>
 			<groupId>net.java.dev.jna</groupId>
 			<artifactId>jna-platform</artifactId>
-			<version>5.5.0</version>
+			<version>5.17.0</version>
 		</dependency>
 
 		<!-- https://mvnrepository.com/artifact/com.jcraft/jsch -->

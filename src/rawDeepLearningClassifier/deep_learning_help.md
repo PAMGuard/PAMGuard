@@ -96,6 +96,33 @@ If using a deep learning model from a supported framework then all transforms ar
 
 _An AnimalSpot, Ketos or other supported deep learning model will automatically create a list of transforms with the appropriate settings. These is no need to use the advanced pane but it is there in case users wish to change transform settings for some reason_
 
+#### Transforms which need a longer time window (contparams)
+
+Some models use transforms which need more data than a single segment, for example a 60 second running median used to remove background noise. A transform in a model's JSON metadata can have an optional `contparams` object alongside its `params`. For example
+
+```
+{
+  "name": "median_equalizer",
+  "params": {"window_duration": 30.0},
+  "contparams": {"timewindow": 30.0, "lookahead": 5.0}
+}
+```
+
+* `timewindow` is the length of the time window of data, in seconds, that the transform uses, including the lookahead. If it is missing then the transform's own window (e.g. `window_duration`) is used.
+* `lookahead` (optional, default 0) is the amount of data after the segment, in seconds, that the transform uses. The window therefore uses (`timewindow` - `lookahead`) seconds of data before the segment. A segment cannot be classified until the lookahead has arrived so **results are delayed by the lookahead**. A lookahead of zero gives a trailing window with no delay.
+
+When a model has a transform with `contparams` the deep learning module keeps a buffer of the raw sound data for each channel, built from the segments, so the segment overlap does not matter. Segments wait until there is `lookahead` seconds of data after them. The transforms before the `contparams` transform are then calculated on the segment plus up to (`timewindow` - `lookahead`) seconds of data before it and `lookahead` seconds after it. The `contparams` transform then uses all of this data, e.g. the median equalizer calculates the median over the 25 seconds before and 5 seconds after each time bin, and its output is trimmed back to the segment for the rest of the transforms and the model. This means the segment length and hop can be set as normal. If there is less data than the time window, e.g. when processing starts, before a gap in the data or at the end of the data, the transform uses whatever data is available. The buffer is cleared when processing starts and whenever there is a gap in the data.
+
+Note that
+
+* The results will differ from a model in Python which uses a different window, e.g. a window centred on each time bin. Models should be tested to see how much this matters and to choose a window and lookahead.
+* Only the median equalizer has a dedicated continuous implementation. Other transforms with `contparams` are calculated over the whole time window and then trimmed.
+* If there is more than one `contparams` transform then the buffer holds the sum of their time windows and the delay is the sum of their lookaheads.
+* The data must be continuous raw sound data split into segments, e.g. from the Sound Acquisition module. Continuous transforms are not suitable for classifying detections such as clicks.
+* Older versions of PAMGuard ignore `contparams` and calculate the transform on each segment.
+
+The North Atlantic minke whale detector (model_NAMW_20240523_cont.ktpb in the PAMGuard test resources) is an example. The original Python detector uses a 60 second window centred on each time bin. In PAMGuard the model uses a 30 second window with a 5 second lookahead, which agrees with the Python detector 90% of the time and delays results by 5 seconds.
+
 ### Exanmple Models
 
 Example models are selectable from the menu button in the Deep Learning Pane. Default models are deep learning classifiers which are open source, known to be effective and have have been published in open access academic litrature; they are downloaded directly from a GitHub repository and then all associated settings are automtically applied. The default model selection pane also contains hyperlinks to the papers descirbing each model which will take users directly to the relvent website. 
@@ -223,7 +250,7 @@ R also has a well supported PAMGuard library with like for like functions compar
 
 The first time you use the module and/or load a different type of model e.g. a tensorflow or pytorch model, you must be connected to the internet. 
 
-You must install the correct version of CUDA for hardware acceleration using an Nvidea GPU. See the currently supported CUDA versions on the Pytorch and Tensorflow websites. 
+You must install the correct version of CUDA for hardware acceleration using an Nvidea GPU. See the currently supported CUDA versions on the Pytorch and Tensorflow websites. PAMGuard bundles PyTorch 2.7.1, whose GPU build needs CUDA 12.8 or newer. Hover over (or click) the chip button next to the model selection buttons to see the PyTorch version, the compatible CUDA version, the installed CUDA toolkit, the GPUs found and the device models are expected to run on. The Deep Whistle module has the same button. 
 
 You should always have deep learning models in their own folder. Do not have any additional jar files or other programming related things (like .dll files) in the same or sub folders. This has been known to cause issues with loading models which we have not got to the bottom of yet. 
 
