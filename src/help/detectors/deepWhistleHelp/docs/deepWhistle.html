@@ -145,6 +145,18 @@ console prints which device is being used
 freezing off by default). A model exported with freezing still runs, but only on the CPU.
 The smaller Deep Whistle model runs on the CPU and is fast enough that GPU acceleration is
 not needed.</p>
+<p>On <strong>Windows and Linux</strong> only <strong>NVIDIA</strong> GPUs are supported
+(through CUDA). The module bundles PyTorch 2.7.1, whose GPU build needs CUDA 12.8 or newer.
+PyTorch only uses the GPU if a CUDA toolkit is installed and its <code>bin</code> folder is on
+the <code>PATH</code> (or <code>CUDA_PATH</code> is set); the GPU build of PyTorch (several GB)
+is then downloaded the first time the module runs. CUDA is backwards compatible, so a newer
+toolkit usually works. Run <code>nvidia-smi</code> to see the newest CUDA version your driver
+supports. If the GPU build cannot be loaded the module falls back to the CPU build. Set the
+environment variable <code>PYTORCH_FLAVOR=cpu</code> to always use the CPU build.</p>
+<p>Hover over (or click) the chip button next to the model information button in the
+settings to see the PyTorch version, the compatible CUDA version, the installed CUDA toolkit
+and the GPUs found. The console also prints which GPU was found, why the GPU is or is not
+used, the device the model runs on and the processing time for each block.</p>
 
 <h2>Tips and troubleshooting</h2>
 <ul>

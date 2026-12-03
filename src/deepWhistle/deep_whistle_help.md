@@ -84,6 +84,10 @@ The SAM-Whistle model is large, so it benefits greatly from running on a GPU. On
 
 For the GPU path to work the model must be exported **without** `torch.jit.freeze` (the export script `export_torchscript.py` now leaves freezing off by default). A model exported with freezing still runs, but only on the CPU. The smaller Deep Whistle model runs on the CPU and is fast enough that GPU acceleration is not needed.
 
+On **Windows and Linux** only **NVIDIA** GPUs are supported (through CUDA). The module bundles PyTorch 2.7.1, whose GPU build needs CUDA 12.8 or newer. PyTorch only uses the GPU if a CUDA toolkit is installed and its `bin` folder is on the `PATH` (or `CUDA_PATH` is set); the GPU build of PyTorch (several GB) is then downloaded the first time the module runs. CUDA is backwards compatible, so a newer toolkit usually works. Run `nvidia-smi` to see the newest CUDA version your driver supports. If the GPU build cannot be loaded the module falls back to the CPU build. Set the environment variable `PYTORCH_FLAVOR=cpu` to always use the CPU build.
+
+Hover over (or click) the chip button next to the model information button in the settings to see the PyTorch version, the compatible CUDA version, the installed CUDA toolkit and the GPUs found. The console also prints which GPU was found, why the GPU is or is not used, the device the model runs on and the processing time for each block.
+
 ## Tips and troubleshooting
 
 - **SAM whistle is slow.** samWhistle is a much larger model than deepWhistle and runs at less than real time on a standard laptop. Apple Silicon and Nvidea GPU's will run it at around 4 times real time. 

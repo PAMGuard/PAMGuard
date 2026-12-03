@@ -19,6 +19,7 @@ import org.jamdev.jpamutils.JamArr;
 import PamUtils.PamUtils;
 import ai.djl.Device;
 import ai.djl.Model;
+import ai.djl.engine.Engine;
 import ai.djl.inference.Predictor;
 import ai.djl.translate.TranslateException;
 import fftManager.FFTDataUnit;
@@ -443,13 +444,28 @@ public class SamWhistleMask extends AbstractFFTMask {
 
 		modelDevice = null;
 
+		//load the PyTorch native library first. If DJL picked a CUDA build which will
+		//not load, this falls back to the CPU build - otherwise nothing, not even the
+		//CPU, can run the model.
+		Engine engine = TorchGpuInfo.getPyTorchEngine("SamWhistleMask");
+
+		//explain which device we expect to use and, if not the GPU, why not.
+		for (String msg : TorchGpuInfo.getGPUMessages("SamWhistleMask")) {
+			System.out.println(msg);
+		}
+
+		if (engine == null) {
+			System.err.println("SamWhistleMask: failed to load the model on any device - PyTorch could not be loaded.");
+			return null;
+		}
+
 		//a dummy single-channel batch to warm up / validate the device.
 		float[][][] warmup = new float[1][MODEL_INPUT_FREQ_BINS][MODEL_INPUT_TIME_STEPS];
 
-		for (Device device : getCandidateDevices()) {
+		for (Device device : getCandidateDevices(engine)) {
 			Model loadedModel = null;
 			try {
-				loadedModel = Model.newInstance("SamWhistle", device);
+				loadedModel = Model.newInstance("SamWhistle", device, TorchGpuInfo.PYTORCH_ENGINE);
 				loadedModel.load(modelDirectory, modelName);
 
 				Predictor<float[][][], float[]> predictor = loadedModel.newPredictor(new SamSpectrumTranslator());
@@ -462,7 +478,7 @@ public class SamWhistleMask extends AbstractFFTMask {
 
 			} catch (Throwable e) {
 				System.err.println("SamWhistleMask: could not run model on device " + device
-						+ " (" + e.getMessage() + ") - trying the next device.");
+						+ " (" + TorchGpuInfo.describeError(e) + ") - trying the next device.");
 				if (loadedModel != null) {
 					loadedModel.close();
 				}
@@ -484,19 +500,30 @@ public class SamWhistleMask extends AbstractFFTMask {
 
 	/**
 	 * The devices to try loading the model on, in order of preference. On Apple
-	 * Silicon the Metal (MPS) GPU is tried first, then the CPU; on other platforms
-	 * the CPU is used (the bundled PyTorch native library is CPU-only aside from
-	 * Apple's integrated GPU).
+	 * Silicon the Metal (MPS) GPU is tried first; elsewhere an NVIDIA GPU is tried
+	 * first if the CUDA build of PyTorch was loaded and can see one. The CPU is
+	 * always the last resort.
 	 *
+	 * @param engine - the loaded PyTorch engine.
 	 * @return the ordered list of candidate devices.
 	 */
-	private static Device[] getCandidateDevices() {
+	private static Device[] getCandidateDevices(Engine engine) {
 		String os = System.getProperty("os.name", "").toLowerCase();
 		String arch = System.getProperty("os.arch", "").toLowerCase();
 		boolean appleSilicon = os.contains("mac") && (arch.equals("aarch64") || arch.contains("arm"));
 
 		if (appleSilicon) {
 			return new Device[] { Device.of("mps", 0), Device.cpu() };
+		}
+		int nGPU = 0;
+		try {
+			nGPU = engine.getGpuCount();
+		}
+		catch (Throwable e) {
+			nGPU = 0;
+		}
+		if (nGPU > 0) {
+			return new Device[] { Device.gpu(0), Device.cpu() };
 		}
 		return new Device[] { Device.cpu() };
 	}
