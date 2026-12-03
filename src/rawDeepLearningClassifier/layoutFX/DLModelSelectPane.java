@@ -285,7 +285,10 @@ public class DLModelSelectPane extends PamBorderPane {
 
 		PamHBox hBox = new PamHBox(); 
 		hBox.setSpacing(5);
-		hBox.getChildren().addAll(modelLoadIndicator, pathLabel, urlButton, pamButton, defaults); 
+		//shows the PyTorch / CUDA / GPU set up - the same button as the Deep Whistle module.
+		DLDeviceButton deviceButton = new DLDeviceButton();
+
+		hBox.getChildren().addAll(modelLoadIndicator, pathLabel, urlButton, pamButton, defaults, deviceButton); 
 		hBox.setAlignment(Pos.CENTER_RIGHT);
 		PamHBox.setHgrow(pathLabel, Priority.ALWAYS);
 
@@ -461,52 +464,30 @@ public class DLModelSelectPane extends PamBorderPane {
 		}
 		else {
 			pathLabel .setText(new File(this.currentSelectedFile).getName());
-			//show a warning icon if needed, and a rich tooltip explaining which
-			//processor (CPU, graphics card, Apple Silicon) the model will run on.
+			//tooltip with the model path and any warning.
 			pathLabel.setTooltip(createProcessorTooltip(status));
 		}
 
 	}
 
 	/**
-	 * Create a rich tooltip for the model path label. The tooltip clearly shows
-	 * the user which processor the deep learning model will run on (e.g. a CPU, a
-	 * graphics card or an Apple Silicon chip) along with the deep learning engine,
-	 * the model path and any warnings.
+	 * Create the tooltip for the model path label: the model path and any
+	 * warnings. Which processor the model runs on is shown by the
+	 * {@link DLDeviceButton} next to it.
 	 *
 	 * @param status the current model load status.
-	 * @return a tooltip describing the model and its processor.
+	 * @return a tooltip describing the model.
 	 */
 	private Tooltip createProcessorTooltip(DLStatus status) {
 
-		DLProcessorInfo procInfo = DLProcessorInfo.getCurrentProcessorInfo();
-
-		//friendly processor name.
-		StringBuilder text = new StringBuilder("Runs on: " + procInfo.getFriendlyName());
-
-		//longer description of what the processor is doing.
-		if (procInfo.getDetail() != null && !procInfo.getDetail().isEmpty()) {
-			text.append("\n").append(procInfo.getDetail());
-		}
-
-		//deep learning engine, version and raw device.
-		text.append("\nEngine: ").append(procInfo.getEngineDescription());
-		if (procInfo.getDeviceString() != null && !procInfo.getDeviceString().isEmpty()) {
-			text.append("   Device: ").append(procInfo.getDeviceString());
-		}
-
-		//the model file path.
-		text.append("\nModel: ").append(this.currentSelectedFile.getPath());
+		StringBuilder text = new StringBuilder("Model: ").append(this.currentSelectedFile.getPath());
 
 		//any warning from the load status.
 		if (status != null && status.isWarning()) {
 			text.append("\nWarning: ").append(status.getDescription());
 		}
 
-		//use the tooltip's own text rather than child labels so the theme's default
-		//tooltip colours apply - theme .label rules would override any colours set on labels.
 		Tooltip tooltip = new Tooltip(text.toString());
-		tooltip.setGraphic(PamGlyphDude.createPamIcon(procInfo.getIconString(), procInfo.getAccentColor(), 24));
 		tooltip.setMaxWidth(380);
 		tooltip.setWrapText(true);
 		return tooltip;

@@ -160,6 +160,71 @@
 			settings. These is no need to use the advanced pane but it is there
 			in case users wish to change transform settings for some reason</em>
 	</p>
+	<h4 id="contparams">Transforms which need a longer time window (contparams)</h4>
+	<p>Some models use transforms which need more data than a single
+		segment, for example a 60 second running median used to remove
+		background noise. A transform in a model&#39;s JSON metadata can have
+		an optional <code>contparams</code> object alongside its
+		<code>params</code>. For example</p>
+	<pre>
+{
+  "name": "median_equalizer",
+  "params": {"window_duration": 30.0},
+  "contparams": {"timewindow": 30.0, "lookahead": 5.0}
+}</pre>
+	<ul>
+		<li><code>timewindow</code> is the length of the time window of
+			data, in seconds, that the transform uses, including the lookahead. If
+			it is missing then the transform&#39;s own window (e.g.
+			<code>window_duration</code>) is used.</li>
+		<li><code>lookahead</code> (optional, default 0) is the amount of
+			data after the segment, in seconds, that the transform uses. The
+			window therefore uses (<code>timewindow</code> -
+			<code>lookahead</code>) seconds of data before the segment. A segment
+			cannot be classified until the lookahead has arrived so <strong>results
+			are delayed by the lookahead</strong>. A lookahead of zero gives a
+			trailing window with no delay.</li>
+	</ul>
+	<p>When a model has a transform with <code>contparams</code> the deep
+		learning module keeps a buffer of the raw sound data for each channel,
+		built from the segments, so the segment overlap does not matter. Segments
+		wait until there is <code>lookahead</code> seconds of data after them.
+		The transforms before the <code>contparams</code> transform are then
+		calculated on the segment plus up to (<code>timewindow</code> -
+		<code>lookahead</code>) seconds of data before it and
+		<code>lookahead</code> seconds after it. The <code>contparams</code>
+		transform then uses all of this data, e.g. the median equalizer
+		calculates the median over the 25 seconds before and 5 seconds after
+		each time bin, and its output is trimmed back to the segment for the rest of
+		the transforms and the model. This means the segment length and hop can
+		be set as normal. If there is less data than the time window, e.g. when
+		processing starts, before a gap in the data or at the end of the data, the transform uses
+		whatever data is available. The buffer is cleared when processing
+		starts and whenever there is a gap in the data.</p>
+	<p>Note that</p>
+	<ul>
+		<li>The results will differ from a model in Python which uses a
+			different window, e.g. a window centred on each time bin. Models should
+			be tested to see how much this matters and to choose a window and
+			lookahead.</li>
+		<li>Only the median equalizer has a dedicated continuous
+			implementation. Other transforms with <code>contparams</code> are
+			calculated over the whole time window and then trimmed.</li>
+		<li>If there is more than one <code>contparams</code> transform then
+			the buffer holds the sum of their time windows and the delay is the
+			sum of their lookaheads.</li>
+		<li>The data must be continuous raw sound data split into segments,
+			e.g. from the Sound Acquisition module. Continuous transforms are not
+			suitable for classifying detections such as clicks.</li>
+		<li>Older versions of PAMGuard ignore <code>contparams</code> and
+			calculate the transform on each segment.</li>
+	</ul>
+	<p>The North Atlantic minke whale detector
+		(model_NAMW_20240523_cont.ktpb in the PAMGuard test resources) is an
+		example. The original Python detector uses a 60 second window centred
+		on each time bin. In PAMGuard the model uses a 30 second window with a
+		5 second lookahead, which agrees with the Python detector 90% of the
+		time and delays results by 5 seconds.</p>
 	<h3 id="default-models">Default Models</h3>
 	<p>Default models are selectable from the menu button in the Deep
 		Learning Pane. Default models are deep learning classifiers which are

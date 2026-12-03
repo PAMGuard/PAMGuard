@@ -162,6 +162,26 @@
               </codesign>
             </configuration>
           </plugin>
+          <plugin>
+            <groupId>org.codehaus.mojo</groupId>
+            <artifactId>exec-maven-plugin</artifactId>
+            <version>3.5.0</version>
+            <executions>
+              <execution>
+                <id>sign-app</id>
+                <phase>deploy</phase>
+                <goals>
+                  <goal>exec</goal>
+                </goals>
+                <configuration>
+                  <executable>bash</executable>
+                  <arguments>
+                    <argument>${project.basedir}/build/macos/build_and_sign.sh</argument>
+                  </arguments>
+                </configuration>
+              </execution>
+            </executions>
+          </plugin>
         </plugins>
       </build>
     </profile>
@@ -252,6 +272,12 @@
                     <exclude>META-INF/*.DSA</exclude>
                     <exclude>META-INF/*.RSA</exclude>
                     <exclude>test/resources/**</exclude>
+                  </excludes>
+                </filter>
+                <filter>
+                  <artifact>edu.ucar:netcdfAll</artifact>
+                  <excludes>
+                    <exclude>com/sun/jna/**</exclude>
                   </excludes>
                 </filter>
               </filters>

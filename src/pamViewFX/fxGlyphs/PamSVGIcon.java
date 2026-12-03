@@ -396,12 +396,23 @@ public class PamSVGIcon {
 
 	private SVGPath[] svgParts;
 	private double originWidth, originHeight;
+	/**
+	 * The node returned to users. This wraps the scaled shapes so that its layout
+	 * bounds are the scaled size of the icon.
+	 */
 	private Node sprite;
+
+	/**
+	 * The group of shapes which is scaled. A node's own scale is not included in its
+	 * layout bounds, so the shapes are scaled inside sprite.
+	 */
+	private Group shapesGroup;
 	private String contentStyke;
 	private Insets margin;
 
 	public PamSVGIcon(SVGPath[] shapes, String contentStyle, Insets margin, URL path) {
-		this.sprite = new Group(shapes);
+		this.shapesGroup = new Group(shapes);
+		this.sprite = new Group(shapesGroup);
 		this.contentStyke = contentStyle;
 		this.margin = margin;
 		svgParts = shapes;
@@ -436,11 +447,11 @@ public class PamSVGIcon {
 	 * different bounds apart (or together).
 	 */
 	public void setFitWidth(double width)  {
-		sprite.setScaleX(width / originWidth);
+		shapesGroup.setScaleX(width / originWidth);
 	}
 
 	public void setFitHeight(double height){
-		sprite.setScaleY(height / originHeight);
+		shapesGroup.setScaleY(height / originHeight);
 	}
 
 	protected static Insets getMarginFromFile(Document document){

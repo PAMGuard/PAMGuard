@@ -80,7 +80,22 @@ abstract public class PamSymbolChooser {
 		return adapted;
 	}
 
+	/**
+	 * Check whether two symbol data objects draw the same symbol.
+	 * @param a - symbol data.
+	 * @param b - symbol data.
+	 * @return true if the symbol type, size, line thickness, fill and colours are the same.
+	 */
+	private static boolean sameSymbolData(SymbolData a, SymbolData b) {
+		if (a == b) return true;
+		if (a == null || b == null) return false;
+		return a.symbol == b.symbol && a.width == b.width && a.height == b.height
+				&& a.lineThickness == b.lineThickness && a.fill == b.fill
+				&& a.getFillColor().equals(b.getFillColor()) && a.getLineColor().equals(b.getLineColor());
+	}
+
 	private SymbolData lastSymbolDataFX;
+	private SymbolData lastSymbolDataCopyFX;
 	private PamSymbolFX lastSymbolFX;
 	private int lastSchemeVersionFX = -1;
 
@@ -92,26 +107,36 @@ abstract public class PamSymbolChooser {
 		 * the key as well or the display would keep drawing the old scheme's colours.
 		 */
 		int schemeVersion = PamColors.getInstance().getColourSchemeVersion();
-		if (symbolData == lastSymbolDataFX && schemeVersion == lastSchemeVersionFX && lastSymbolFX != null) {
+		/*
+		 * The symbol data is often the same object every time (e.g. the fixed symbol when no
+		 * modifier changes it) and the symbol options pane edits that object in place, so the
+		 * contents have to be compared too, otherwise a new colour is never drawn.
+		 */
+		if (symbolData == lastSymbolDataFX && sameSymbolData(symbolData, lastSymbolDataCopyFX)
+				&& schemeVersion == lastSchemeVersionFX && lastSymbolFX != null) {
 			return lastSymbolFX;
 		}
 		lastSymbolDataFX = symbolData;
+		lastSymbolDataCopyFX = symbolData == null ? null : symbolData.clone();
 		lastSchemeVersionFX = schemeVersion;
 		lastSymbolFX = new PamSymbolFX(adaptToColourScheme(symbolData));
 		return lastSymbolFX;
 	}
 	
 	private SymbolData lastSymbolData;
+	private SymbolData lastSymbolDataCopy;
 	private PamSymbol lastSymbol;
 	private int lastSchemeVersion = -1;
 
 	public PamSymbol getPamSymbol(GeneralProjector projector, PamDataUnit dataUnit) {
 		SymbolData symbolData = getSymbolChoice(projector, dataUnit);
 		int schemeVersion = PamColors.getInstance().getColourSchemeVersion();
-		if (symbolData == lastSymbolData && schemeVersion == lastSchemeVersion && lastSymbol != null) {
+		if (symbolData == lastSymbolData && sameSymbolData(symbolData, lastSymbolDataCopy)
+				&& schemeVersion == lastSchemeVersion && lastSymbol != null) {
 			return lastSymbol;
 		}
 		lastSymbolData = symbolData;
+		lastSymbolDataCopy = symbolData == null ? null : symbolData.clone();
 		lastSchemeVersion = schemeVersion;
 		lastSymbol = new PamSymbol(adaptToColourScheme(symbolData));
 		return lastSymbol;

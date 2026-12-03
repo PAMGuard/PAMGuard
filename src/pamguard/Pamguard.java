@@ -70,6 +70,7 @@ import binaryFileStorage.BinaryStore;
 import dataPlotsFX.JamieDev;
 import generalDatabase.DBControl;
 import pamViewFX.fxStartup.StartupDialogFX;
+import PamController.startup.LinuxUIScale;
 import PamController.startup.StartupSelection;
 import networkTransfer.send.NetworkSender;
 import offlineProcessing.OfflineTaskManager;
@@ -110,6 +111,12 @@ public class Pamguard {
 	 * @param args
 	 */
 	public static void main(String[] args) {
+		
+		/*
+		 * On Linux, use the display scale chosen in the start up dialog. Must be the
+		 * very first thing, since Swing and JavaFX read the scale when they start.
+		 */
+		LinuxUIScale.applySavedScale();
 		
 		CommandLine.create(args);
 		
@@ -439,6 +446,7 @@ public class Pamguard {
 			}
 		}
 		boolean guiStartup = runMode != PamController.RUN_REMOTE && PamGUIManager.getGUIType() != PamGUIManager.NOGUI;
+		
 		if (guiStartup && MacOSIntegration.isMac()) {
 			/*
 			 * On macOS a file double clicked in the Finder arrives as an event, not as a
@@ -450,6 +458,7 @@ public class Pamguard {
 				openFile = MacOSIntegration.waitForLaunchFile(1000);
 			}
 		}
+		
 		if (openFile != null) {
 			int fileMode = MacOSIntegration.getFileRunMode(openFile);
 			if (fileMode < 0) {
@@ -469,6 +478,8 @@ public class Pamguard {
 		MacOSIntegration.setStartupComplete();
 		//going to need the run mode inside a Runnable later 
 		final int chosenRunMode = runMode;
+		// stop macOS App Nap slowing PAMGuard down when it's hidden or the computer is idle.
+		MacOSIntegration.disableAppNap(chosenRunMode);
 		if(runMode != PamController.RUN_REMOTE && PamGUIManager.getGUIType() != PamGUIManager.NOGUI) {
 			//			ScreenSize.startScreenSizeProcess();
 			ScreenSize.getScreenBounds();
@@ -520,6 +531,10 @@ public class Pamguard {
 		writePropertyString("os.arch");
 		writePropertyString("os.version");
 		writePropertyString("java.library.path");
+		if (LinuxUIScale.isLinux()) {
+			System.out.println(LinuxUIScale.getScaleDescription());
+			System.out.println("Text and icon scale factor " + PamView.UIScaling.getScaleFactor());
+		}
 		System.out.println("Logging system messages to " + getSettingsFolder() + File.separator + ProxyPrintStream.getLogfileName());
 		//		Pam3DUtils.say3DVersion();
 		System.out.println("For further information and bug reporting visit " + PamguardVersionInfo.webAddress);

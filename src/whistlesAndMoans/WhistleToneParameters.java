@@ -75,6 +75,14 @@ public class WhistleToneParameters extends GroupedSourceParameters implements Se
 	
 	public int shortShowPolicy = SHORT_SHOWALL;
 
+	/**
+	 * Show the search range in Hz (1/quefrency) rather than seconds in the
+	 * settings dialog when the source is a cepstrum. This only affects the 
+	 * dialog. Min and max frequency are always stored in the units of the 
+	 * source data, i.e. seconds for a cepstrum. 
+	 */
+	public boolean cepstrumRangeInHz = false;
+
 	private double mapLineLength = 1000.;
 	
 	private double backgroundInterval = 10;

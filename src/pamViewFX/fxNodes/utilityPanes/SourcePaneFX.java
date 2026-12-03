@@ -370,6 +370,22 @@ public class SourcePaneFX extends PamBorderPane {
 		} 
 		this.layout();
 		rePackOwner(channels);
+		// the available channels have changed, so re-check the channel selection.
+		channelValidator.validate();
+	}
+	
+	/**
+	 * Get the source channel map. This is needed in several places to mask the channel groups. 
+	 * @return source channel map, or 0 if no source set. 
+	 */
+	public int getSourceChannelMap() {
+		PamDataBlock<?> sb = getSource();
+		if (sb != null) {
+			return sb.getSequenceMap();
+		}
+		else {
+			return 0;
+		}
 	}
 	
 	/**
@@ -686,6 +702,10 @@ public class SourcePaneFX extends PamBorderPane {
 			channelBoxes[i].setSelected((channelList & (1<<i)) > 0);  //Xiao Yan Deng
 		}
 		setAllChanStatus();
+		// re-run every channel check. Each check only re-runs when its own box changes,
+		// so boxes that were not changed here would otherwise keep a stale error
+		// (e.g. from before a source was set) even though a channel is now selected.
+		channelValidator.validate();
 	}
 	
 	/**
