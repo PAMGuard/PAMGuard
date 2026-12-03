@@ -27,7 +27,7 @@ public class PamguardVersionInfo {
 	 * work with.
 	 */
 	static public final String minJavaVersion = "11.00";
-	static public final String maxJavaVersion = "25.99.99";
+	static public final String maxJavaVersion = "27.99.99";
 
 	/**
 	 * Version number, major version.minorversion.sub-release. Note: can't go higher
