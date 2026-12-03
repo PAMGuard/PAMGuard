@@ -19,6 +19,7 @@ import org.jamdev.jpamutils.JamArr;
 import PamUtils.PamUtils;
 import ai.djl.Device;
 import ai.djl.Model;
+import rawDeepLearningClassifier.TorchGpuInfo;
 import ai.djl.engine.Engine;
 import ai.djl.inference.Predictor;
 import ai.djl.translate.TranslateException;

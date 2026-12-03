@@ -40,6 +40,7 @@ import fftManager.FFTDataBlock;
 import fftManager.FFTDataUnit;
 import rawDeepLearningClassifier.DLDownloadManager;
 import rawDeepLearningClassifier.DLStatus;
+import rawDeepLearningClassifier.layoutFX.DLDeviceButton;
 
 /**
  * Simple JavaFX settings pane for DeepWhistleParameters.
@@ -96,7 +97,7 @@ public class MaskedFFTSettingsPane extends DynamicSettingsPane<MaskedFFTParamter
 	/**
 	 * Shows the PyTorch, CUDA and GPU information in its tooltip.
 	 */
-	private PamButton gpuButton;
+	private DLDeviceButton gpuButton;
 
 	/**
 	 * Manages downloading (and unzipping) of models.
@@ -225,11 +226,7 @@ public class MaskedFFTSettingsPane extends DynamicSettingsPane<MaskedFFTParamter
     	statusBox.getChildren().addAll(modelLoadIndicator, modelPathLabel);
     	
     	//GPU button - the tooltip shows the PyTorch and CUDA versions and the GPU found.
-    	gpuButton = new PamButton();
-    	gpuButton.setGraphic(PamGlyphDude.createPamIcon("mdi2c-chip", PamGuiManagerFX.iconSize));
-    	gpuButton.getStyleClass().add("icon-button"); //keeps the button small
-    	gpuButton.setOnAction(e -> showGPUInfo());
-    	updateGPUTooltip();
+    	gpuButton = new DLDeviceButton();
 
     	PamHBox buttonBox = new PamHBox();
     	buttonBox.setSpacing(2);
@@ -421,77 +418,6 @@ public class MaskedFFTSettingsPane extends DynamicSettingsPane<MaskedFFTParamter
     	popOver.setResizeAbility(false);
     	popOver.setDetachable(false);
     	popOver.show(infoButton);
-    }
-
-    /**
-     * Fill the GPU button tooltip with the PyTorch / CUDA / GPU summary. The GPU
-     * queries run external commands so are done on a background thread.
-     */
-    private void updateGPUTooltip() {
-    	Tooltip tooltip = new Tooltip("Deep learning compute device\nChecking PyTorch, CUDA and GPU...");
-    	tooltip.setShowDuration(javafx.util.Duration.seconds(60));
-    	gpuButton.setTooltip(tooltip);
-    	Thread t = new Thread(() -> {
-    		String summary;
-    		try {
-    			summary = TorchGpuInfo.getSummary();
-    		}
-    		catch (Throwable e) {
-    			summary = "Could not read the PyTorch / GPU information: " + e.getMessage();
-    		}
-    		String text = "Deep learning compute device\n" + summary;
-    		javafx.application.Platform.runLater(() -> tooltip.setText(text));
-    	}, "Deep learning GPU check");
-    	t.setDaemon(true);
-    	t.start();
-    }
-
-    /**
-     * Show the PyTorch / CUDA / GPU summary in a pop over so it can be read (and
-     * copied) at leisure.
-     */
-    private void showGPUInfo() {
-    	PamVBox content = new PamVBox();
-    	content.setSpacing(8);
-    	content.setPadding(new Insets(10));
-    	content.setMaxWidth(420);
-
-    	Label title = new Label("Deep learning compute device");
-    	PamGuiManagerFX.titleFont2style(title);
-
-    	javafx.scene.control.TextArea text = new javafx.scene.control.TextArea("Checking PyTorch, CUDA and GPU...");
-    	text.setEditable(false);
-    	text.setWrapText(true);
-    	text.setPrefRowCount(10);
-    	text.setPrefColumnCount(40);
-
-    	Label note = new Label("Only NVIDIA GPUs are supported on Windows and Linux. To use one, install a CUDA "
-    			+ "toolkit at least as new as the compatible CUDA version and make sure its bin folder is on "
-    			+ "the PATH. Run nvidia-smi to see the newest CUDA version your driver supports. "
-    			+ "Set the environment variable PYTORCH_FLAVOR=cpu to always use the CPU.");
-    	note.setWrapText(true);
-    	note.setMaxWidth(400);
-
-    	content.getChildren().addAll(title, text, note);
-
-    	Thread t = new Thread(() -> {
-    		String summary;
-    		try {
-    			summary = TorchGpuInfo.getSummary();
-    		}
-    		catch (Throwable e) {
-    			summary = "Could not read the PyTorch / GPU information: " + e.getMessage();
-    		}
-    		final String s = summary;
-    		javafx.application.Platform.runLater(() -> text.setText(s));
-    	}, "Deep learning GPU check");
-    	t.setDaemon(true);
-    	t.start();
-
-    	PamPopOver popOver = new PamPopOver(content);
-    	popOver.setResizeAbility(false);
-    	popOver.setDetachable(false);
-    	popOver.show(gpuButton);
     }
 
     /**

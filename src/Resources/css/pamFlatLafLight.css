@@ -1564,3 +1564,25 @@
 .axis:left {
     -fx-border-color: transparent -pam-axis-line transparent transparent;
 }
+
+
+/*******************************************************************************
+ *                                                                             *
+ * PopOver (ControlsFX)                                                        *
+ *                                                                             *
+ ******************************************************************************/
+
+/* A pop over opened from a settings dialog (e.g. the deep learning compute
+   device button) is drawn by its border path. ControlsFX adds its own
+   popover.css to the pop over's root, nearer to the path than any sheet of
+   ours, so its white fill wins - a white pop over with pale dark mode text.
+   Only !important gets past it (as in pamSettingsFlatLaf.css). */
+.popover > .border {
+    -fx-stroke: -flat-border !important;
+    -fx-stroke-width: 1;
+    -fx-fill: -flat-background !important;
+}
+
+.popover > .content {
+    -fx-background-color: transparent;
+}

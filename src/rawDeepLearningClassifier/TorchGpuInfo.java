@@ -1,4 +1,4 @@
-package deepWhistle;
+package rawDeepLearningClassifier;
 
 import java.io.BufferedReader;
 import java.io.InputStream;
@@ -19,7 +19,8 @@ import ai.djl.util.cuda.CudaUtils;
 
 /**
  * Diagnostics for the PyTorch (Deep Java Library) engine used by the deep
- * learning FFT masks: which PyTorch version is bundled, which CUDA version it
+ * learning modules (the deep learning classifier and the Deep Whistle FFT
+ * masks): which PyTorch version is bundled, which CUDA version it
  * needs, which GPU(s) the computer has and which build of PyTorch (CPU or CUDA)
  * was actually loaded.
  * <p>
@@ -511,6 +512,9 @@ public final class TorchGpuInfo {
 		}
 		if (engine != null) {
 			sb.append("PyTorch build loaded: ").append(getLoadedFlavor());
+			if (isAppleSilicon()) {
+				sb.append(" (includes Apple GPU / MPS support)");
+			}
 			if (fellBackToCPU) {
 				sb.append(" (CUDA build failed to load)");
 			}
@@ -521,6 +525,15 @@ public final class TorchGpuInfo {
 		}
 		sb.append("Expected device: ").append(expectedDevice());
 		return sb.toString();
+	}
+
+	/**
+	 * @return true if running on an Apple Silicon Mac.
+	 */
+	private static boolean isAppleSilicon() {
+		String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
+		String arch = System.getProperty("os.arch", "").toLowerCase(Locale.ROOT);
+		return os.contains("mac") && (arch.contains("aarch64") || arch.contains("arm"));
 	}
 
 	/**
