@@ -20,6 +20,7 @@ import javax.swing.SwingConstants;
 import javax.swing.border.TitledBorder;
 
 import PamController.PamController;
+import PamView.GeneralProjector.ParameterUnits;
 import PamView.dialog.GroupedSourcePanel;
 import PamView.dialog.PamDialog;
 import PamView.dialog.PamGridBagContraints;
@@ -52,6 +53,36 @@ public class WhistleToneDialog extends PamDialog {
 	 */
 	private JLabel minFreqUnits, maxFreqUnits;
 	
+	/**
+	 * Labels for the min and max search values. Frequency for a spectrogram, quefrency
+	 * for a cepstrum shown in seconds. 
+	 */
+	private JLabel minFreqLabel, maxFreqLabel;
+	
+	/**
+	 * Unit selectors for a cepstrum source, which can be entered either as quefrency in
+	 * seconds or as frequency in Hz (1/quefrency). Shown in place of the unit labels. 
+	 */
+	private JComboBox<String> minUnitsBox, maxUnitsBox;
+	
+	private static final int UNITS_SECONDS = 0;
+	private static final int UNITS_HZ = 1;
+	
+	/**
+	 * The current source is a cepstrum (data in seconds). 
+	 */
+	private boolean cepstrumSource;
+	
+	/**
+	 * The min and max values of a cepstrum source are currently displayed in Hz. 
+	 */
+	private boolean showingHz;
+	
+	/**
+	 * Stop the unit selectors responding while they are set programmatically. 
+	 */
+	private boolean settingUnits;
+	
 	private JComboBox connectType;
 	
 	private JTextField minLength, minPixels, maxCrossLength;
@@ -80,18 +111,30 @@ public class WhistleToneDialog extends PamDialog {
 		d.setBorder(new TitledBorder("Connections"));
 		d.setLayout(new GridBagLayout());
 		GridBagConstraints c = new PamGridBagContraints();
-		addComponent(d, new JLabel("Min Frequency "), c);
+		minUnitsBox = new JComboBox<String>(new String[] {"s", "Hz"});
+		maxUnitsBox = new JComboBox<String>(new String[] {"s", "Hz"});
+		minUnitsBox.addActionListener(new UnitsListener(minUnitsBox));
+		maxUnitsBox.addActionListener(new UnitsListener(maxUnitsBox));
+		String unitsTip = "Enter the cepstrum search range as quefrency in seconds or as frequency in Hz (1/seconds)";
+		minUnitsBox.setToolTipText(unitsTip);
+		maxUnitsBox.setToolTipText(unitsTip);
+		minUnitsBox.setVisible(false);
+		maxUnitsBox.setVisible(false);
+		// the unit label and the unit selector share a cell. Only one is visible at a time
+		addComponent(d, minFreqLabel = new JLabel("Min Frequency "), c);
 		c.gridx++;
 		addComponent(d, minFreq = new JTextField(5), c);
 		c.gridx++;
 		addComponent(d, minFreqUnits = new JLabel(" Hz"), c);
+		addComponent(d, minUnitsBox, c);
 		c.gridy++;
 		c.gridx = 0;
-		addComponent(d, new JLabel("Max Frequency "), c);
+		addComponent(d, maxFreqLabel = new JLabel("Max Frequency "), c);
 		c.gridx++;
 		addComponent(d, maxFreq = new JTextField(5), c);
 		c.gridx++;
 		addComponent(d, maxFreqUnits = new JLabel(" Hz"), c);
+		addComponent(d, maxUnitsBox, c);
 		c.gridy++;
 		c.gridx = 0;
 		addComponent(d, new JLabel("Connection Type "), c);
@@ -148,8 +191,6 @@ public class WhistleToneDialog extends PamDialog {
 		p.add(BorderLayout.CENTER, d);
 //		p.add(BorderLayout.SOUTH, e);	
 		
-		minFreq.setToolTipText("Minimum search frequency");
-		maxFreq.setToolTipText("Maximum search frequency");
 		connectType.setToolTipText("Search type (sides, or sides and diagonals");
 		minLength.setToolTipText("Minimum length of sound, (FFT time bins)");
 		minPixels.setToolTipText("Minimum total area of sound (FFT time-frequency bins)");
@@ -197,9 +238,10 @@ public class WhistleToneDialog extends PamDialog {
 //		sourcePanel.setSource(whistleToneParameters.dataSource);
 //		sourcePanel.setChannelList(whistleToneParameters.channelList);
 		sourcePanel.setParams(whistleToneParameters);
-		minFreq.setText(formatRangeValue(whistleToneParameters.getMinFrequency()));
-		maxFreq.setText(formatRangeValue(whistleToneParameters.
-				getMaxFrequency(whistleMoanControl.getWhistleToneProcess().getSampleRate())));
+		showingHz = whistleToneParameters.cepstrumRangeInHz;
+		double minV = whistleToneParameters.getMinFrequency();
+		double maxV = whistleToneParameters.
+				getMaxFrequency(whistleMoanControl.getWhistleToneProcess().getSampleRate());
 		if (whistleToneParameters.getConnectType() == 8) {
 			connectType.setSelectedIndex(1);
 		}
@@ -213,7 +255,7 @@ public class WhistleToneDialog extends PamDialog {
 		removeStubs.setSelected(!whistleToneParameters.keepShapeStubs);
 		spectrogramNoiseDialogPanel.setParams(whistleToneParameters.getSpecNoiseSettings());
 		
-		checkFrequencyRange();
+		checkFrequencyRange(minV, maxV);
 		enableControls();
 	}
 	
@@ -222,8 +264,23 @@ public class WhistleToneDialog extends PamDialog {
 	 * are outside the range. 
 	 */
 	private void checkFrequencyRange() {
+		double[] range = readRange();
+		checkFrequencyRange(range[0], range[1]);
+	}
+	
+	/**
+	 * Set up the unit labels and selectors for the current source, check the 
+	 * frequency range, insert sensible values if the given ones are outside the 
+	 * range and display them. 
+	 * @param minV min search value in source data units (NaN if not known)
+	 * @param maxV max search value in source data units (NaN if not known)
+	 */
+	private void checkFrequencyRange(double minV, double maxV) {
 		PamDataBlock dataBlock = sourcePanel.getSource();
 		if (dataBlock instanceof DataBlock2D == false) {
+			cepstrumSource = false;
+			updateUnitControls(" Hz");
+			writeRange(minV, maxV);
 			return;
 		}
 		DataBlock2D db2d = (DataBlock2D) dataBlock;
@@ -238,27 +295,167 @@ public class WhistleToneDialog extends PamDialog {
 		if (scaleInfo != null && scaleInfo.dataUnits != null) {
 			units = " " + scaleInfo.dataUnits.toString();
 		}
-		minFreqUnits.setText(units);
-		maxFreqUnits.setText(units);
-		double minV = 0, maxV = 0;
-		try {
-			 minV = Double.valueOf(minFreq.getText());
-		}
-		catch (NumberFormatException ex) {}try {
-			 maxV = Double.valueOf(maxFreq.getText());
-		}
-		catch (NumberFormatException ex) {}
-		if (maxV > maxF || maxV <= 0) {
+		cepstrumSource = scaleInfo != null && scaleInfo.dataUnits == ParameterUnits.SECONDS;
+		updateUnitControls(units);
+		if (Double.isNaN(maxV) || maxV > maxF || maxV <= 0) {
 			maxV = maxF;
-			maxFreq.setText(formatRangeValue(maxF));
 		}
 		/*
 		 * Also reset the minimum if it's out of range, e.g. a value in Hz left over from 
 		 * a spectrogram source when the source is now a cepstrum in seconds. Otherwise 
 		 * min and max both clamp to the top bin and nothing is ever detected. 
 		 */
-		if (minV < minF || minV >= maxV) {
-			minFreq.setText(formatRangeValue(minF));
+		if (Double.isNaN(minV) || minV < minF || minV >= maxV) {
+			minV = minF;
+		}
+		writeRange(minV, maxV);
+	}
+	
+	/**
+	 * Show either the fixed unit labels, or for a cepstrum source, the seconds / Hz 
+	 * selectors, and set the row labels to match. 
+	 * @param units units of the source data. 
+	 */
+	private void updateUnitControls(String units) {
+		boolean changed = minUnitsBox.isVisible() != cepstrumSource;
+		minFreqUnits.setText(units);
+		maxFreqUnits.setText(units);
+		minFreqUnits.setVisible(!cepstrumSource);
+		maxFreqUnits.setVisible(!cepstrumSource);
+		minUnitsBox.setVisible(cepstrumSource);
+		maxUnitsBox.setVisible(cepstrumSource);
+		settingUnits = true;
+		minUnitsBox.setSelectedIndex(showingHz ? UNITS_HZ : UNITS_SECONDS);
+		maxUnitsBox.setSelectedIndex(showingHz ? UNITS_HZ : UNITS_SECONDS);
+		settingUnits = false;
+		String name = isDisplayHz() || !cepstrumSource ? "Frequency" : "Quefrency";
+		minFreqLabel.setText("Min " + name + " ");
+		maxFreqLabel.setText("Max " + name + " ");
+		minFreq.setToolTipText("Minimum search " + name.toLowerCase());
+		maxFreq.setToolTipText("Maximum search " + name.toLowerCase());
+		if (changed) {
+			pack();
+		}
+	}
+	
+	/**
+	 * @return true if the source is a cepstrum and its range is currently displayed in Hz. 
+	 */
+	private boolean isDisplayHz() {
+		return cepstrumSource && showingHz;
+	}
+	
+	/**
+	 * Sample rate of the current source, used to convert a quefrency of 0 to Hz. 
+	 * @return sample rate in Hz
+	 */
+	private double getSourceSampleRate() {
+		PamDataBlock dataBlock = sourcePanel.getSource();
+		if (dataBlock != null && dataBlock.getSampleRate() > 0) {
+			return dataBlock.getSampleRate();
+		}
+		return whistleMoanControl.getWhistleToneProcess().getSampleRate();
+	}
+	
+	/**
+	 * Maximum value of the current source data, used to convert 0 Hz to a quefrency. 
+	 * @return max data value, or infinity if unknown. 
+	 */
+	private double getSourceMaxValue() {
+		PamDataBlock dataBlock = sourcePanel.getSource();
+		if (dataBlock instanceof DataBlock2D) {
+			return ((DataBlock2D) dataBlock).getMaxDataValue();
+		}
+		return Double.POSITIVE_INFINITY;
+	}
+	
+	/**
+	 * Display a min and max search range. Values are in source data units. For a 
+	 * cepstrum shown in Hz they are converted to 1/seconds, which reverses the order, so
+	 * the min field gets 1/max quefrency and the max field gets 1/min quefrency. A 
+	 * quefrency of 0 is shown as the sample rate (the frequency of a single sample period). 
+	 * @param minV min value in source units (NaN for blank)
+	 * @param maxV max value in source units (NaN for blank)
+	 */
+	private void writeRange(double minV, double maxV) {
+		if (isDisplayHz()) {
+			double sampleRate = getSourceSampleRate();
+			double minHz = maxV > 0 ? 1. / maxV : 0;
+			double maxHz = minV > 0 ? Math.min(1. / minV, sampleRate) : sampleRate;
+			if (Double.isNaN(maxV)) minHz = Double.NaN;
+			if (Double.isNaN(minV)) maxHz = Double.NaN;
+			minV = minHz;
+			maxV = maxHz;
+		}
+		minFreq.setText(Double.isNaN(minV) ? "" : formatRangeValue(minV));
+		maxFreq.setText(Double.isNaN(maxV) ? "" : formatRangeValue(maxV));
+	}
+	
+	/**
+	 * Read the min and max search range from the dialog, converting from Hz back 
+	 * to seconds if a cepstrum range is displayed in Hz. 
+	 * @return min and max in source data units. Either may be NaN if it can't be read. 
+	 */
+	private double[] readRange() {
+		double minV = parseRangeValue(minFreq.getText());
+		double maxV = parseRangeValue(maxFreq.getText());
+		if (isDisplayHz()) {
+			double minHz = minV, maxHz = maxV;
+			// highest frequency is the shortest quefrency. At or above the sample rate that's 0s.
+			if (Double.isNaN(maxHz) || maxHz < 0) {
+				minV = Double.NaN;
+			}
+			else if (maxHz == 0) {
+				minV = Double.POSITIVE_INFINITY;
+			}
+			else {
+				minV = maxHz >= getSourceSampleRate() ? 0 : 1. / maxHz;
+			}
+			// lowest frequency is the longest quefrency. 0Hz is the top of the cepstrum. 
+			if (Double.isNaN(minHz) || minHz < 0) {
+				maxV = Double.NaN;
+			}
+			else {
+				maxV = minHz == 0 ? getSourceMaxValue() : 1. / minHz;
+			}
+		}
+		return new double[] {minV, maxV};
+	}
+	
+	private static double parseRangeValue(String text) {
+		try {
+			return Double.valueOf(text.trim());
+		}
+		catch (NumberFormatException | NullPointerException ex) {
+			return Double.NaN;
+		}
+	}
+	
+	/**
+	 * Switch a cepstrum range between seconds and Hz, converting the values 
+	 * shown in the text fields. 
+	 */
+	private class UnitsListener implements ActionListener {
+		
+		private JComboBox<String> box;
+		
+		public UnitsListener(JComboBox<String> box) {
+			this.box = box;
+		}
+
+		@Override
+		public void actionPerformed(ActionEvent e) {
+			if (settingUnits) {
+				return;
+			}
+			boolean hz = box.getSelectedIndex() == UNITS_HZ;
+			if (hz == showingHz) {
+				return;
+			}
+			double[] range = readRange();
+			showingHz = hz;
+			updateUnitControls(minFreqUnits.getText());
+			writeRange(range[0], range[1]);
 		}
 	}
 	
@@ -285,9 +482,19 @@ public class WhistleToneDialog extends PamDialog {
 		if (whistleToneParameters.getChanOrSeqBitmap() == 0) {
 			return showWarning("You must select at least one detection channel");
 		}
+		double[] range = readRange();
+		if (Double.isNaN(range[0]) || Double.isNaN(range[1])) {
+			return showWarning("Invalid " + (cepstrumSource && !showingHz ? "quefrency" : "frequency") + " search range");
+		}
+		if (isDisplayHz() && range[0] >= range[1]) {
+			return showWarning("The minimum search frequency must be less than the maximum");
+		}
+		if (cepstrumSource) {
+			whistleToneParameters.cepstrumRangeInHz = showingHz;
+		}
 		try {			
-			whistleToneParameters.setMinFrequency(Double.valueOf(minFreq.getText()));
-			whistleToneParameters.setMaxFrequency(Double.valueOf(maxFreq.getText()));
+			whistleToneParameters.setMinFrequency(range[0]);
+			whistleToneParameters.setMaxFrequency(range[1]);
 			whistleToneParameters.minLength = Integer.valueOf(minLength.getText());
 			whistleToneParameters.minPixels = Integer.valueOf(minPixels.getText());
 			whistleToneParameters.maxCrossLength = Integer.valueOf(maxCrossLength.getText());
