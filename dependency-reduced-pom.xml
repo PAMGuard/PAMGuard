@@ -4,7 +4,7 @@
   <groupId>org.pamguard</groupId>
   <artifactId>Pamguard</artifactId>
   <name>Pamguard</name>
-  <version>2.02.19af</version>
+  <version>2.02.19fb</version>
   <description>Pamguard using Maven to control dependencies</description>
   <url>www.pamguard.org</url>
   <organization>
@@ -77,6 +77,15 @@
                   <mapper>
                     <type>perm</type>
                     <prefix>/usr/share/pamguard</prefix>
+                  </mapper>
+                </data>
+                <data>
+                  <src>${basedir}/build/deb/pamguard.sh</src>
+                  <type>file</type>
+                  <mapper>
+                    <type>perm</type>
+                    <prefix>/usr/share/pamguard</prefix>
+                    <filemode>755</filemode>
                   </mapper>
                 </data>
                 <data>

@@ -191,7 +191,8 @@ abstract public class ServerBasedSystem extends DBSystem implements PamSettings 
 		if (serverConnection != null) return true;
 		
 		try {
-			Class.forName(getDriverClassName());	//atempt to load the driver
+			String drivClass = getDriverClassName();
+			Class.forName(drivClass);	//atempt to load the driver
 		}
 		catch( Exception e ) {
 			e.printStackTrace( );
