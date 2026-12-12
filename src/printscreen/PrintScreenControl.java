@@ -2,6 +2,8 @@ package printscreen;
 
 import java.awt.Frame;
 import java.awt.Graphics2D;
+import java.awt.Toolkit;
+import java.awt.datatransfer.Clipboard;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.awt.image.BufferedImage;
@@ -17,13 +19,19 @@ import PamController.PamControlledUnit;
 import PamController.PamControlledUnitSettings;
 import PamController.PamController;
 import PamController.PamControllerInterface;
+import PamController.PamGUIManager;
 import PamController.PamSettingManager;
 import PamController.PamSettings;
 import PamUtils.FileFunctions;
 import PamUtils.PamCalendar;
+import PamView.ClipboardCopier;
 import PamView.GuiFrameManager;
 import PamView.PamSidePanel;
+import PamguardMVC.PamDataBlock;
+import PamguardMVC.PamDataUnit;
+import PamguardMVC.PamObservable;
 import PamguardMVC.PamProcess;
+import PamguardMVC.dataSelector.DataSelector;
 import annotation.handler.AnnotationChoiceHandler;
 import annotation.string.StringAnnotationType;
 import annotation.userforms.UserFormAnnotationType;
@@ -84,6 +92,7 @@ public class PrintScreenControl extends PamControlledUnit implements PamSettings
 		switch (changeType) {
 		case PamControllerInterface.INITIALIZATION_COMPLETE:
 			annotationHandler.loadAnnotationChoices();
+			printScreenProcess.prepareProcess();
 			sortSQLLogging();
 			break;
 		}
@@ -103,9 +112,17 @@ public class PrintScreenControl extends PamControlledUnit implements PamSettings
 	}
 
 	/**
-	 * Print all GUI frames into jpeg files in destination folder. 
+	 * Print selection of frames or tabs to files. . 
 	 */
 	public void printScreen() {
+		if (printScreenParameters.specifyTab) {
+			printTab(printScreenParameters.tabName);
+		}
+		else {
+			printFrames();
+		}
+	}
+	private void printFrames() {
 		long timeMillis = PamCalendar.getTimeInMillis();
 		GuiFrameManager frameManager = PamController.getInstance().getGuiFrameManager();
 		int nFrames = frameManager.getNumFrames();
@@ -113,6 +130,70 @@ public class PrintScreenControl extends PamControlledUnit implements PamSettings
 			JFrame aFrame = frameManager.getFrame(i);
 			printFrame(i, aFrame, timeMillis);
 		}
+	}
+	
+	/**
+	 * Print the tab with specified name
+	 * @param tabName
+	 * @return
+	 */
+	private boolean printTab(String tabName) {
+		long timeMillis = PamCalendar.getTimeInMillis();
+		// Find the correct unit tab to print
+		ClipboardCopier clipboardCopier = findClipboardCopier(tabName);
+		if (clipboardCopier == null) {
+			return false;
+		}
+		BufferedImage image = clipboardCopier.createTransferImage();
+		if (image == null) {
+			return false;
+		}
+		File fileName = getImageFileName(tabName, timeMillis);
+
+        PrintScreenDataUnit psdu = new PrintScreenDataUnit(timeMillis, -1, fileName.getName(), image);     
+        // do the annotation now, so that if an annotation returns false, nothing is saved. 
+        boolean ok = annotationHandler.annotateDataUnit(getGuiFrame(), psdu);
+    	if (!ok) {
+    		return false;
+    	}
+    	
+        try {
+			ImageIO.write(image, printScreenParameters.imageType, fileName);
+//			System.out.println("Write image to " + fileName);
+		} catch (IOException e) {
+//			System.err.println("Unable to write screen file " + fileName + " Error " + e.getMessage());
+			return false;
+		}
+        printScreenDataBlock.addPamData(psdu);
+        return true;
+	}
+	
+	private ClipboardCopier findClipboardCopier(String tabName) {
+		// Find the correct unit tab to print
+		if (tabName == null) {
+			return null;
+		}
+		PamController pamCtrl = PamController.getInstance();
+		int nUnits = pamCtrl.getNumControlledUnits();
+		for (int i = 0; i < nUnits; i++) {
+			PamControlledUnit aUnit = pamCtrl.getControlledUnit(i);
+			if (aUnit.getUnitName().equals(tabName) == false) {
+				continue;
+			}
+			ClipboardCopier clipCopier = aUnit.getTabClipCopier();
+			if (clipCopier != null) {
+				return clipCopier;
+			}
+		}
+		return null;
+	}
+	
+	private File getImageFileName(String filePrefix, long timeMillis) {
+
+        File outFolder = FileFunctions.getStorageFileFolder(printScreenParameters.getDestFolder(), timeMillis, printScreenParameters.datedSubFolders, true);
+        String fileName = PamCalendar.createFileName(timeMillis, outFolder.getAbsolutePath(), filePrefix, printScreenParameters.imageType);
+        File imageFile = new File(fileName); 
+        return imageFile;
 	}
 
 	private boolean printFrame(int frameIndex, JFrame aFrame, long timeMillis) {
@@ -128,13 +209,12 @@ public class PrintScreenControl extends PamControlledUnit implements PamSettings
         Graphics2D graphics2D = image.createGraphics();
         aFrame.paint(graphics2D);
         String filePrefix = String.format("PAMFrame_%d_", frameIndex);
-        
-        File outFolder = FileFunctions.getStorageFileFolder(printScreenParameters.getDestFolder(), timeMillis, printScreenParameters.datedSubFolders, true);
-        String fileName = PamCalendar.createFileName(timeMillis, outFolder.getAbsolutePath(), filePrefix, printScreenParameters.imageType);
-        File imageFile = new File(fileName); 
+       File imageFile = getImageFileName(filePrefix, timeMillis); 
 
-        PrintScreenDataUnit psdu = new PrintScreenDataUnit(timeMillis, frameIndex, imageFile.getName(), image);
-        
+
+       PrintScreenDataUnit psdu = new PrintScreenDataUnit(timeMillis, frameIndex, imageFile.getName(), image);
+
+       // do the annotation now, so that if an annotation returns false, nothing is saved. 
         if (frameIndex == 0) {
         	// only do annotations for the first frame to keep life simple. 
         	boolean ok = annotationHandler.annotateDataUnit(getGuiFrame(), psdu);
@@ -142,15 +222,15 @@ public class PrintScreenControl extends PamControlledUnit implements PamSettings
         		return false;
         	}
         }
-        printScreenDataBlock.addPamData(psdu);
         
         try {
 			ImageIO.write(image, printScreenParameters.imageType, imageFile);
-			System.out.println("Write image to " + fileName);
+//			System.out.println("Write image to " + imageFile);
 		} catch (IOException e) {
 //			System.err.println("Unable to write screen file " + fileName + " Error " + e.getMessage());
 			return false;
 		}
+        printScreenDataBlock.addPamData(psdu);
         return true;
 	}
 
@@ -187,10 +267,13 @@ public class PrintScreenControl extends PamControlledUnit implements PamSettings
 		if (newParams != null) {
 			printScreenParameters = newParams;
 			sortSQLLogging();
+			printScreenProcess.prepareProcess();
 		}
 	}
 	
 	private class PrintScreenProcess extends PamProcess {
+
+		private PamDataBlock triggerDataBlock;
 
 		public PrintScreenProcess(PamControlledUnit pamControlledUnit) {
 			super(pamControlledUnit, null);
@@ -208,7 +291,39 @@ public class PrintScreenControl extends PamControlledUnit implements PamSettings
 			// TODO Auto-generated method stub
 			
 		}
+
+		@Override
+		public void prepareProcess() {
+			// sort out subscription to triggered data. 
+			if (printScreenParameters.autoTrigger == false) {
+				setParentDataBlock(null);
+				return;
+			}
+			else {
+				triggerDataBlock = PamController.getInstance().getDataBlockByLongName(printScreenParameters.triggerDataName);
+				setParentDataBlock(triggerDataBlock); // if it's null, it's null. No drama. 
+			}
+		}
+
+		@Override
+		public void newData(PamObservable o, PamDataUnit arg) {
+			maybeTrigger(arg);
+		}
+
+		@Override
+		public void updateData(PamObservable o, PamDataUnit arg) {
+			// for now, don't do updates, just new data.
+//			maybeTrigger(arg);
+		}
 		
+		private void maybeTrigger(PamDataUnit arg) {
+			DataSelector selector = triggerDataBlock.getDataSelector(getTriggerFilterName(), false);
+			if (selector != null && selector.scoreData(arg) <= 0) {
+				return;
+			}
+			// have passed selection, so fire the save ...
+			printScreen();
+		}
 	}
 
 	/**
@@ -216,6 +331,14 @@ public class PrintScreenControl extends PamControlledUnit implements PamSettings
 	 */
 	public PrintScreenParameters getPrintScreenParameters() {
 		return printScreenParameters;
+	}
+	
+	/**
+	 * Get a name to use with data trigger filters. 
+	 * @return
+	 */
+	public String getTriggerFilterName() {
+		return printScreenDataBlock.getLongDataName();
 	}
 
 	/**

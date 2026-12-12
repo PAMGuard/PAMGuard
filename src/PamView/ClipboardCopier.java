@@ -74,7 +74,7 @@ public class ClipboardCopier implements ClipboardOwner, Transferable, Printable 
 	/**
 	 * Create the image to be transfered to the clipboard. 
 	 */
-	protected void createTransferImage() {
+	public BufferedImage createTransferImage() {
 		Dimension dim = component.getSize();
 		BufferedImage bufferedImage = new BufferedImage(dim.width, dim.height, BufferedImage.TYPE_INT_RGB);
 		Graphics g = bufferedImage.getGraphics();
@@ -82,6 +82,7 @@ public class ClipboardCopier implements ClipboardOwner, Transferable, Printable 
 		g.fillRect(0, 0, dim.width, dim.height);
 		component.paint(g);
 		image = bufferedImage;
+		return bufferedImage;
 	}
 
 	@Override

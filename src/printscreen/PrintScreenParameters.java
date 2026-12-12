@@ -18,6 +18,14 @@ public class PrintScreenParameters implements Serializable, Cloneable {
 	public String imageType = ImageIO.getWriterFileSuffixes()[0];
 	
 	private AnnotationChoices annotationChoices;
+	
+	public boolean specifyTab = false;
+	
+	public String tabName;
+	
+	public boolean autoTrigger;
+	
+	public String triggerDataName;
 
 	/* (non-Javadoc)
 	 * @see java.lang.Object#clone()
