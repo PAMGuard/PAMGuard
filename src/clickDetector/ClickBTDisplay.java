@@ -239,6 +239,15 @@ public class ClickBTDisplay extends ClickDisplay implements PamObserver, PamSett
 	 */
 	private PamSymbol ctrlSelectSymbol = new PamSymbol(PamSymbolType.SYMBOL_CIRCLE, 20, 20, false, Color.WHITE, Color.LIGHT_GRAY);
 
+	private static final int RIBBON_GAP = 10;
+	private double slantYStart = -90, slantYScale = 1;
+	private int slantYBottom, slantYTop, bearingYBottom;
+	private PamAxis slantAxis;
+	private int baseRightInset = -1;
+	private int hoverX = -1;
+	private ClickDetection hoverClick;
+	private PamSymbol slantGlyph = new PamSymbol(PamSymbolType.SYMBOL_TRIANGLEU, 8, 8, false, Color.WHITE, Color.WHITE);
+
 	/**
 	 * The symbol chooser for the BT display
 	 */
@@ -275,6 +284,8 @@ public class ClickBTDisplay extends ClickDisplay implements PamObserver, PamSett
 		btPlot.addMouseListener(plotMouse);
 		btPlot.addMouseMotionListener(plotMouse);
 		btPlot.setFocusable(true);
+		// Tab cycles the overlaid view, so must not move focus away when that view is shown.
+		btPlot.setFocusTraversalKeysEnabled(btDisplayParameters.VScale != BTDisplayParameters.DISPLAY_FUSED);
 		btPlot.addKeyListener(ctrlKeyManager);
 
 		btAxis.addMouseListener(new BorderMouse());
@@ -293,11 +304,13 @@ public class ClickBTDisplay extends ClickDisplay implements PamObserver, PamSett
 		highlightSymbol.setLineThickness(3);
 		ctrlSelectSymbol.setLineThickness(1.5f);
 
-		vScaleManagers = new VScaleManager[4];
-		vScaleManagers[0] = new BearingScaleManager();
-		vScaleManagers[1] = new ICIScaleManager();
-		vScaleManagers[2] = new AmplitudeScaleManager();
-		vScaleManagers[3] = new SlantScaleManager();
+		vScaleManagers = new VScaleManager[6];
+		vScaleManagers[BTDisplayParameters.DISPLAY_BEARING] = new BearingScaleManager();
+		vScaleManagers[BTDisplayParameters.DISPLAY_ICI] = new ICIScaleManager();
+		vScaleManagers[BTDisplayParameters.DISPLAY_AMPLITUDE] = new AmplitudeScaleManager();
+		vScaleManagers[BTDisplayParameters.DISPLAY_SLANT] = new SlantScaleManager();
+		vScaleManagers[BTDisplayParameters.DISPLAY_DUAL] = new DualScaleManager();
+		vScaleManagers[BTDisplayParameters.DISPLAY_FUSED] = new FusedScaleManager();
 		getVScaleManager().setSelected();
 
 		// set the time range after everything is constructed.
@@ -1277,6 +1290,53 @@ public class ClickBTDisplay extends ClickDisplay implements PamObserver, PamSett
 		}
 	}
 
+	// Shared base for stacked and overlaid bearing+slant views (time-only zoom).
+	private abstract class CombinedScaleManager extends BearingScaleManager {
+		private final int coordType;
+		private final String scrollToolTip;
+		CombinedScaleManager(int coordType, String scrollToolTip) {
+			this.coordType = coordType;
+			this.scrollToolTip = scrollToolTip;
+		}
+		@Override public int getCoordinateType() { return coordType; }
+		@Override public void setSelected() {
+			if (vScrollBar == null) return;
+			vScrollBar.setToolTipText(scrollToolTip);
+			restoreDefaults();
+		}
+		@Override public void setZoom(ZoomShape zoomShape) { restoreDefaults(); }
+	}
+
+	private class DualScaleManager extends CombinedScaleManager {
+		DualScaleManager() { super(BTDisplayParameters.DISPLAY_DUAL, "Bearing + slant angle (stacked)"); }
+		@Override
+		public void calculateScales() {
+			int h = btPlot.getHeight();
+			int topH = Math.max(1, (h - RIBBON_GAP) / 2);
+			int bottomH = Math.max(1, h - RIBBON_GAP - topH);
+			yScale = topH / currentRange;
+			yStart = currentStart - (h - topH) / yScale;
+			bearingYBottom = topH;
+			slantYStart = -90;
+			slantYScale = bottomH / 180.;
+			slantYBottom = h;
+			slantYTop = h - bottomH;
+		}
+	}
+
+	private class FusedScaleManager extends CombinedScaleManager {
+		FusedScaleManager() { super(BTDisplayParameters.DISPLAY_FUSED, "Bearing + slant angle (overlaid)"); }
+		@Override
+		public void calculateScales() {
+			super.calculateScales();
+			int h = btPlot.getHeight();
+			bearingYBottom = slantYBottom = h;
+			slantYStart = -90;
+			slantYScale = h / 180.;
+			slantYTop = 0;
+		}
+	}
+
 	class HScrollObserver implements PamScrollObserver {
 
 		@Override
@@ -1700,9 +1760,41 @@ public class ClickBTDisplay extends ClickDisplay implements PamObserver, PamSett
 		case BTDisplayParameters.DISPLAY_SLANT:
 			y = yMax - (int) clickSlantToY(click);
 			break;
+		case BTDisplayParameters.DISPLAY_DUAL:
+		case BTDisplayParameters.DISPLAY_FUSED:
+			y = yMax - (int) clickAngleToY(click); 
+			yMax = bearingYBottom;
+			break;
 		}
 		y = Math.max(0, Math.min(y, yMax));
 		return y;
+	}
+
+	private boolean isCombinedView() {
+		return BTDisplayParameters.isCombinedScale(btDisplayParameters.VScale);
+	}
+
+	private boolean showBearingPoint() {
+		return btDisplayParameters.VScale != BTDisplayParameters.DISPLAY_FUSED
+				|| btDisplayParameters.fusedMode != BTDisplayParameters.FUSED_SLANT_ONLY;
+	}
+
+	private boolean showSlantPoint() {
+		return btDisplayParameters.VScale == BTDisplayParameters.DISPLAY_DUAL
+				|| (btDisplayParameters.VScale == BTDisplayParameters.DISPLAY_FUSED
+						&& btDisplayParameters.fusedMode != BTDisplayParameters.FUSED_BEARING_ONLY);
+	}
+
+	private Point clickSlantXYPos(ClickDetection click) {
+		if (!showSlantPoint()) return null;
+		Double ang = clickSlantAngle(click);
+		if (ang == null) return null;
+		int y = slantYBottom - (int) ((ang - slantYStart) * slantYScale);
+		return new Point(clickXPos(click), Math.max(slantYTop, Math.min(y, slantYBottom)));
+	}
+
+	private double slantFromYPos(int y) {
+		return slantYScale == 0 ? 0 : slantYStart + (slantYBottom - y) / slantYScale;
 	}
 
 	/**
@@ -1711,9 +1803,14 @@ public class ClickBTDisplay extends ClickDisplay implements PamObserver, PamSett
 	 * @return y coordinate from slant angle. 
 	 */
 	private double clickSlantToY(ClickDetection click) {
+		Double ang = clickSlantAngle(click);
+		return ang == null ? 0 : (ang - yStart) * yScale;
+	}
+
+	private Double clickSlantAngle(ClickDetection click) {
 		PamVector v = getDisplayVector(click);
 		if (v == null) {
-			return 0;
+			return null;
 		}
 		/*
 		 * work out the angle from the z coordinate to the x,y plane. 
@@ -1722,9 +1819,7 @@ public class ClickBTDisplay extends ClickDisplay implements PamObserver, PamSett
 		double y = v.getElement(1);
 		double z = v.getElement(2);
 		x = Math.sqrt(x*x+y*y);
-		double ang = Math.toDegrees(Math.atan2(z,x));
-		return (ang-yStart)*yScale;
-
+		return Math.toDegrees(Math.atan2(z,x));
 	}
 	private double clickAngleToY(ClickDetection click) {
 		AbstractLocalisation loc = click.getLocalisation();
@@ -1765,7 +1860,7 @@ public class ClickBTDisplay extends ClickDisplay implements PamObserver, PamSett
 			return 0;
 		}
 		angle = PamUtils.constrainedAngle(angle, 180.00001);
-		if (angle < 0 && yStart == 0.) {
+		if (angle < 0 && !view360()) {
 			angle = -angle;
 		}
 		return (angle-yStart) * yScale;
@@ -2156,6 +2251,14 @@ public class ClickBTDisplay extends ClickDisplay implements PamObserver, PamSett
 				yAxis = new PamAxis(0, 1, 0, 1, 0, 1, PamAxis.ABOVE_LEFT,
 						"Bearing", PamAxis.LABEL_NEAR_CENTRE, "%3.0f");
 			}
+			if (slantAxis == null) {
+				slantAxis = new PamAxis(0, 1, 0, 1, -90, 90, PamAxis.ABOVE_LEFT,
+						"Slant Angle (deg.)", PamAxis.LABEL_NEAR_CENTRE, "%3.0f");
+				slantAxis.setInterval(45);
+				slantAxis.setAutoFormat(false);
+			}
+			slantAxis.setTickPosition(btDisplayParameters.VScale == BTDisplayParameters.DISPLAY_FUSED ? 
+					PamAxis.BELOW_RIGHT : PamAxis.ABOVE_LEFT);
 			VScaleManager scaleManager = getVScaleManager();
 			if (scaleManager == null) {
 				return;
@@ -2242,6 +2345,14 @@ public class ClickBTDisplay extends ClickDisplay implements PamObserver, PamSett
 			//btPlot.getBorder().getBorderInsets(btPlot.getc));
 			int newYExtent = yAxis.getExtent(g, "180.0");
 			int newXExtent = xAxis.getExtent(g, "");
+			if (baseRightInset < 0) {
+				baseRightInset = insets.right;
+			}
+			// the overlaid view needs room on the right for the slant angle axis. 
+			int newRightExtent = baseRightInset;
+			if (btDisplayParameters.VScale == BTDisplayParameters.DISPLAY_FUSED) {
+				newRightExtent = Math.max(baseRightInset, slantAxis.getExtent(g, "-90.0"));
+			}
 			/*
 			 * Took this block of code out on 4/4/2010
 			 * since all it seems to do is to make the BT panel continually resize
@@ -2249,20 +2360,37 @@ public class ClickBTDisplay extends ClickDisplay implements PamObserver, PamSett
 			 * eventuality and will need to be reinstated in some form or another. 
 			 */
 			//			if (newYExtent != yAxisExtent || newXExtent != xAxisExtent) {
-			if (newXExtent != xAxisExtent) {
+			if (newXExtent != xAxisExtent || newRightExtent != insets.right) {
 				Insets currentInsets = getInsets();
 				currentInsets.left = newYExtent;
+				currentInsets.right = newRightExtent;
 				setBorder(new EmptyBorder(currentInsets));
 				//				setBorder(new EmptyBorder(newXExtent, newYExtent,
 				//						insets.bottom, insets.right));
 				topControls.setBorder(new EmptyBorder(0, newYExtent, 0,
-						insets.right));
+						newRightExtent));
 				//				yAxisExtent = newYExtent;
 				xAxisExtent = newXExtent;
+				insets = getInsets();
 			}
 
-			yAxis.drawAxis(g, insets.left, rp.height + insets.top + plotInsets.top + 1, insets.left,
-					insets.top+1);
+			int plotTop = insets.top + plotInsets.top + 1;
+			int plotBottom = rp.height + plotTop;
+			switch (btDisplayParameters.VScale) {
+			case BTDisplayParameters.DISPLAY_DUAL:
+				// bearing axis over the top ribbon, slant axis over the bottom one. 
+				yAxis.drawAxis(g, insets.left, plotTop + bearingYBottom, insets.left, plotTop);
+				slantAxis.drawAxis(g, insets.left, plotBottom, insets.left, plotTop + slantYTop);
+				break;
+			case BTDisplayParameters.DISPLAY_FUSED:
+				// bearing on the left, slant angle on the right. 
+				yAxis.drawAxis(g, insets.left, plotBottom, insets.left, plotTop);
+				int rightX = insets.left + rp.width;
+				slantAxis.drawAxis(g, rightX, plotBottom, rightX, plotTop);
+				break;
+			default:
+				yAxis.drawAxis(g, insets.left, plotBottom, insets.left, plotTop);
+			}
 
 			xAxis.drawAxis(g, insets.left, insets.top, insets.left + rp.width,
 					insets.top);
@@ -2378,6 +2506,14 @@ public class ClickBTDisplay extends ClickDisplay implements PamObserver, PamSett
 			case KeyEvent.VK_ESCAPE:
 				// escape drops any individually selected clicks.
 				if (clearCtrlSelection()) {
+					return;
+				}
+				break;
+			case KeyEvent.VK_SPACE:
+			case KeyEvent.VK_TAB:
+				if (btDisplayParameters.VScale == BTDisplayParameters.DISPLAY_FUSED) {
+					btDisplayParameters.fusedMode = (btDisplayParameters.fusedMode + 1) % BTDisplayParameters.fusedModeNames.length;
+					repaintBoth();
 					return;
 				}
 				break;
@@ -2521,13 +2657,39 @@ public class ClickBTDisplay extends ClickDisplay implements PamObserver, PamSett
 		menuItem.addActionListener(new AxesMenuAction(BTDisplayParameters.DISPLAY_ICI));
 		menuItem.setSelected(btDisplayParameters.VScale == BTDisplayParameters.DISPLAY_ICI);
 		menu.add(menuItem);
+		boolean canSlant = ArrayManager.getArrayManager().getCurrentArray().getArrayShape() >= ArrayManager.ARRAY_TYPE_PLANE;
 		menuItem = new JCheckBoxMenuItem("Slant Angle / Time");
 		menuItem.addActionListener(new AxesMenuAction(BTDisplayParameters.DISPLAY_SLANT));
 		menuItem.setSelected(btDisplayParameters.VScale == BTDisplayParameters.DISPLAY_SLANT);
-		if (ArrayManager.getArrayManager().getCurrentArray().getArrayShape() < ArrayManager.ARRAY_TYPE_PLANE) {
-			menuItem.setEnabled(false);
-		}
+		menuItem.setEnabled(canSlant);
 		menu.add(menuItem);
+		menuItem = new JCheckBoxMenuItem("Bearing + Slant / Time (stacked)");
+		menuItem.setToolTipText("Bearing and slant angle in two ribbons sharing the time axis");
+		menuItem.addActionListener(new AxesMenuAction(BTDisplayParameters.DISPLAY_DUAL));
+		menuItem.setSelected(btDisplayParameters.VScale == BTDisplayParameters.DISPLAY_DUAL);
+		menuItem.setEnabled(canSlant);
+		menu.add(menuItem);
+		menuItem = new JCheckBoxMenuItem("Bearing + Slant / Time (overlaid)");
+		menuItem.setToolTipText("Bearing (left axis) and slant angle (right axis) overlaid on one panel");
+		menuItem.addActionListener(new AxesMenuAction(BTDisplayParameters.DISPLAY_FUSED));
+		menuItem.setSelected(btDisplayParameters.VScale == BTDisplayParameters.DISPLAY_FUSED);
+		menuItem.setEnabled(canSlant);
+		menu.add(menuItem);
+		if (btDisplayParameters.VScale == BTDisplayParameters.DISPLAY_FUSED) {
+			JMenu fusedMenu = new JMenu("Overlaid view shows");
+			fusedMenu.setToolTipText("Space or Tab cycles these when the display has focus");
+			for (int i = 0; i < BTDisplayParameters.fusedModeNames.length; i++) {
+				int mode = i;
+				JCheckBoxMenuItem fItem = new JCheckBoxMenuItem(BTDisplayParameters.fusedModeNames[i], btDisplayParameters.fusedMode == i);
+				fItem.addActionListener(e -> { btDisplayParameters.fusedMode = mode; repaintBoth(); });
+				fusedMenu.add(fItem);
+			}
+			fusedMenu.addSeparator();
+			JCheckBoxMenuItem tetherItem = new JCheckBoxMenuItem("Tether bearing and slant points", !btDisplayParameters.hideTethers);
+			tetherItem.addActionListener(e -> { btDisplayParameters.hideTethers = !tetherItem.isSelected(); repaintBoth(); });
+			fusedMenu.add(tetherItem);
+			menu.add(fusedMenu);
+		}
 
 		if (zoomer != null) {
 			menu.addSeparator();
@@ -2830,6 +2992,9 @@ public class ClickBTDisplay extends ClickDisplay implements PamObserver, PamSett
 		@Override
 		public void mouseMoved(MouseEvent e) {
 			sayCursorInfo(e.getPoint());
+			if (isCombinedView()) {
+				updateHover(e.getX(), findClick(e.getX(), e.getY(), 10));
+			}
 			if (isViewer) {
 				//				setHoverText(e);
 			}
@@ -2849,6 +3014,9 @@ public class ClickBTDisplay extends ClickDisplay implements PamObserver, PamSett
 		@Override
 		public void mouseExited(MouseEvent e) {
 			cursorLabel.setText("");
+			if (hoverX >= 0 || hoverClick != null) {
+				updateHover(-1, null);
+			}
 		}
 
 		@Override
@@ -2884,8 +3052,40 @@ public class ClickBTDisplay extends ClickDisplay implements PamObserver, PamSett
 		case BTDisplayParameters.DISPLAY_SLANT:
 			cuString += String.format(", Slant Angle %3.2f deg", yVal);
 			break;
+		case BTDisplayParameters.DISPLAY_DUAL:
+			if (pt.y <= bearingYBottom) {
+				cuString += String.format(", Angle %3.2f deg", yVal);
+			}
+			else if (pt.y >= slantYTop) {
+				cuString += String.format(", Slant Angle %3.2f deg", slantFromYPos(pt.y));
+			}
+			break;
+		case BTDisplayParameters.DISPLAY_FUSED:
+			cuString += String.format(", Angle %3.2f deg, Slant Angle %3.2f deg", yVal, slantFromYPos(pt.y));
+			break;
 		}
 		cursorLabel.setText(cuString);
+	}
+
+	private void updateHover(int x, ClickDetection click) {
+		if (x == hoverX && click == hoverClick) return;
+		Rectangle dirty = hoverDirtyRect(hoverX, hoverClick);
+		hoverX = x;
+		hoverClick = click;
+		Rectangle dirty2 = hoverDirtyRect(hoverX, hoverClick);
+		if (dirty == null) dirty = dirty2;
+		else if (dirty2 != null) dirty = dirty.union(dirty2);
+		if (dirty != null) btPlot.repaint(dirty);
+	}
+
+	private Rectangle hoverDirtyRect(int x, ClickDetection click) {
+		Rectangle r = (x >= 0) ? new Rectangle(x - 2, 0, 5, btPlot.getHeight()) : null;
+		if (click != null) {
+			Rectangle cr = btPlot.getClickRectangle(click);
+			cr.grow(12, 12);
+			r = (r == null) ? cr : r.union(cr);
+		}
+		return r;
 	}
 
 	/**
@@ -2967,6 +3167,9 @@ public class ClickBTDisplay extends ClickDisplay implements PamObserver, PamSett
 				if (getVScaleManager() != null) {
 					getVScaleManager().setSelected();
 				}
+				btPlot.setFocusTraversalKeysEnabled(btDisplayParameters.VScale != BTDisplayParameters.DISPLAY_FUSED);
+				hoverX = -1;
+				hoverClick = null;
 				btAxis.makeAxis();
 				//				System.out.println("360: "+btDisplayParameters.view360);
 				repaintBoth();
@@ -3094,6 +3297,11 @@ public class ClickBTDisplay extends ClickDisplay implements PamObserver, PamSett
 		if (getVScaleManager() != null) {
 			getVScaleManager().setSelected();
 		}
+		if (btPlot != null) {
+			btPlot.setFocusTraversalKeysEnabled(scaleType != BTDisplayParameters.DISPLAY_FUSED);
+		}
+		hoverX = -1;
+		hoverClick = null;
 		repaintBoth();
 	}
 
@@ -3297,6 +3505,8 @@ public class ClickBTDisplay extends ClickDisplay implements PamObserver, PamSett
 				zoomer.paintShape(g, this, true);
 			}
 
+			drawRibbonDivider(g);
+
 //			ArrayList<ClickDetection> clickCopy = clickData.getDataCopy(displayStartMillis, displayStartMillis+displayLengthMillis, true, getDataSelector());
 			ArrayList<ClickDetection> clickCopy = getPlottableClicks();
 			if (clickCopy.size() == 0) {
@@ -3372,6 +3582,7 @@ public class ClickBTDisplay extends ClickDisplay implements PamObserver, PamSett
 				if (selectedClick != null) {
 					drawClick(g, selectedClick, clipRectangle, true);
 				}
+				drawHover(g);
 				return;
 			}
 
@@ -3390,6 +3601,7 @@ public class ClickBTDisplay extends ClickDisplay implements PamObserver, PamSett
 				drawClick(g, selectedClick, clipRectangle, true);
 			}
 
+			drawHover(g);
 
 			if (zoomer != null) {
 				//				zoomer.paintShape(g, this, true);
@@ -3411,7 +3623,7 @@ public class ClickBTDisplay extends ClickDisplay implements PamObserver, PamSett
 			g = dougsBufferedImage.getGraphics();
 			g.setColor(defBackground);
 			g.fillRect(0, 0, getWidth(), getHeight());
-			paintClicks(g, clipRectangle);
+			paintClicks(g, null);
 			totalRepaint = false;
 		}
 		private int setTempICI(float f) {
@@ -3420,6 +3632,68 @@ public class ClickBTDisplay extends ClickDisplay implements PamObserver, PamSett
 		}
 
 
+		private void drawClickMarkers(Graphics g, Point pt, int width, int height, boolean tracked, boolean highlight) {
+			if (tracked) {
+				g.drawLine(pt.x - width - 2, pt.y, pt.x + width + 2, pt.y);
+				g.drawLine(pt.x, pt.y - height - 2, pt.x, pt.y + height + 2);
+			}
+			if (highlight) {
+				highlightSymbol.setHeight(height + 8);
+				highlightSymbol.setWidth(width + 8);
+				highlightSymbol.draw(g, pt);
+			}
+		}
+
+		private Color withAlpha(Color c, int alpha) {
+			return new Color(c.getRed(), c.getGreen(), c.getBlue(), alpha);
+		}
+
+		private void drawRibbonDivider(Graphics g) {
+			if (btDisplayParameters.VScale != BTDisplayParameters.DISPLAY_DUAL) return;
+			g.setColor(withAlpha(PamColors.getInstance().getColor(PamColor.AXIS), 90));
+			int y = bearingYBottom + RIBBON_GAP / 2;
+			g.drawLine(0, y, getWidth(), y);
+		}
+
+		private void drawHover(Graphics g) {
+			if (!isCombinedView()) return;
+			if (hoverX >= 0) {
+				g.setColor(withAlpha(PamColors.getInstance().getColor(PamColor.AXIS), 110));
+				g.drawLine(hoverX, 0, hoverX, getHeight());
+			}
+			if (hoverClick != null && hoverClick != selectedClick && shouldPlot(hoverClick)) {
+				drawSelectionRings(g, hoverClick);
+			}
+		}
+
+		private void drawSelectionRings(Graphics g, ClickDetection click) {
+			ctrlSelectSymbol.setWidth((int) getClickWidth(click) + 8);
+			ctrlSelectSymbol.setHeight((int) getClickHeight(click) + 8);
+			if (showBearingPoint()) ctrlSelectSymbol.draw(g, clickXYPos(click));
+			Point sp = clickSlantXYPos(click);
+			if (sp != null) ctrlSelectSymbol.draw(g, sp);
+		}
+
+		private void drawSlantPoint(Graphics g, ClickDetection click, PamSymbol symbol, Point bearingPt,
+				int width, int height, boolean highlightClick) {
+			Point sp = clickSlantXYPos(click);
+			if (sp == null) return;
+			if (btDisplayParameters.VScale == BTDisplayParameters.DISPLAY_FUSED) {
+				if (!btDisplayParameters.hideTethers && showBearingPoint()) {
+					g.setColor(withAlpha(symbol.getLineColor(), 60));
+					g.drawLine(bearingPt.x, bearingPt.y, sp.x, sp.y);
+				}
+				slantGlyph.setLineColor(symbol.getLineColor());
+				slantGlyph.setFillColor(symbol.getFillColor());
+				slantGlyph.setFill(false);
+				slantGlyph.setLineThickness(symbol.getLineThickness());
+				slantGlyph.draw(g, sp, width + 2, height + 2);
+			} else {
+				symbol.draw(g, sp, width, height);
+			}
+			drawClickMarkers(g, sp, width, height, click.isTracked(), highlightClick);
+		}
+
 		private void drawGrid(Graphics g, Rectangle clipRectangle) {
 
 			Graphics2D g2 = (Graphics2D) g;
@@ -3427,6 +3701,7 @@ public class ClickBTDisplay extends ClickDisplay implements PamObserver, PamSett
 			int nL = 0;
 			switch(btDisplayParameters.VScale){
 			case BTDisplayParameters.DISPLAY_BEARING:
+			case BTDisplayParameters.DISPLAY_FUSED:
 				nL = btDisplayParameters.nBearingGridLines;
 				break;
 			case BTDisplayParameters.DISPLAY_AMPLITUDE:
@@ -3476,9 +3751,7 @@ public class ClickBTDisplay extends ClickDisplay implements PamObserver, PamSett
 					if (pt.x + width < clipRegion.x) continue;
 					if (pt.x - width > clipRegion.x + clipRegion.width) continue;
 				}
-				ctrlSelectSymbol.setWidth(width + 8);
-				ctrlSelectSymbol.setHeight((int) getClickHeight(click) + 8);
-				ctrlSelectSymbol.draw(g, pt);
+				drawSelectionRings(g, click);
 			}
 		}
 
@@ -3503,15 +3776,14 @@ public class ClickBTDisplay extends ClickDisplay implements PamObserver, PamSett
 			//.getClickSymbol(clickControl.getClickIdentifier(), click, btDisplayParameters.colourScheme);
 
 			symbol.setFill(!click.isEcho());
-			symbol.draw(g, pt, width, height);
-			if (click.isTracked()) {
-				g.drawLine(pt.x - width - 2, pt.y, pt.x + width + 2, pt.y);
-				g.drawLine(pt.x, pt.y - height - 2, pt.x, pt.y + height + 2);
+			boolean combined = isCombinedView();
+			if (combined) {
+				// slant first so that the tether sits under both symbols. 
+				drawSlantPoint(g, click, symbol, pt, width, height, highlightClick);
 			}
-			if (highlightClick) {
-				highlightSymbol.setHeight(height+8);
-				highlightSymbol.setWidth(width+8);
-				highlightSymbol.draw(g, pt);
+			if (!combined || showBearingPoint()) {
+				symbol.draw(g, pt, width, height);
+				drawClickMarkers(g, pt, width, height, click.isTracked(), highlightClick);
 			}
 			return 0;
 		}
@@ -3519,13 +3791,19 @@ public class ClickBTDisplay extends ClickDisplay implements PamObserver, PamSett
 		public Rectangle getClickRectangle(ClickDetection click) {
 			Point pt = clickXYPos(click);
 			int width, height;
+			Rectangle r;
 			if (click.isTracked()) {
-				return new Rectangle(pt.x - (width = (int) getClickWidth(click)), pt.y
+				r = new Rectangle(pt.x - (width = (int) getClickWidth(click)), pt.y
 						- (height = (int) getClickHeight(click)), width * 2, height * 2);
 			} else {
-				return new Rectangle(pt.x - (width = (int) getClickWidth(click)) / 2, pt.y
+				r = new Rectangle(pt.x - (width = (int) getClickWidth(click)) / 2, pt.y
 						- (height = (int) getClickHeight(click)) / 2, width, height);
 			}
+			Point sp = clickSlantXYPos(click);
+			if (sp != null) {
+				r = r.union(new Rectangle(sp.x - width, sp.y - height, width * 2, height * 2));
+			}
+			return r;
 		}
 
 		/**
@@ -3678,16 +3956,25 @@ public class ClickBTDisplay extends ClickDisplay implements PamObserver, PamSett
 		Point pt;
 		int dist;
 		int closest = maxdist * maxdist;
-		ListIterator<ClickDetection> clickIterator = getPlottableClicksIterator(0);
-		while (clickIterator.hasNext()) {
-			unit = clickIterator.next();
-			//				if (unit.getTimeMilliseconds() < displayStartMillis - 1000)
-			//					break;
+		boolean combined = isCombinedView();
+		// Only clicks within maxdist pixels in time can match (important for hover on mouseMoved).
+		for (ClickDetection click : clickControl.getClickDataBlock().getDataCopy(
+				millisFromXPos(x - maxdist - 1), millisFromXPos(x + maxdist + 1), true, getClickDataSelector())) {
+			unit = click;
 			if (!shouldPlot(unit)) continue;
-			pt = clickXYPos(unit);
-			if ((dist = ((pt.x - x) * (pt.x - x) + (pt.y - y) * (pt.y - y))) <= closest) {
-				closest = dist;
-				closestClick = unit;
+			if (!combined || showBearingPoint()) {
+				pt = clickXYPos(unit);
+				if ((dist = ((pt.x - x) * (pt.x - x) + (pt.y - y) * (pt.y - y))) <= closest) {
+					closest = dist;
+					closestClick = unit;
+				}
+			}
+			if (combined) {
+				pt = clickSlantXYPos(unit);
+				if (pt != null && (dist = ((pt.x - x) * (pt.x - x) + (pt.y - y) * (pt.y - y))) <= closest) {
+					closest = dist;
+					closestClick = unit;
+				}
 			}
 		}
 
@@ -4081,11 +4368,18 @@ public class ClickBTDisplay extends ClickDisplay implements PamObserver, PamSett
 		if (zoomer == null) {
 			return true;
 		}
-		Point clickPoint = clickXYPos(click);
 		if (!shouldPlot(click)) {
 			return false;
 		}
-		return zoomer.isInMark(btPlot, clickPoint);
+		if (btDisplayParameters.VScale == BTDisplayParameters.DISPLAY_DUAL) {
+			Point sp = clickSlantXYPos(click);
+			return zoomer.isInMark(btPlot, clickXYPos(click)) || (sp != null && zoomer.isInMark(btPlot, sp));
+		}
+		if (btDisplayParameters.VScale == BTDisplayParameters.DISPLAY_FUSED && !showBearingPoint()) {
+			Point sp = clickSlantXYPos(click);
+			return sp != null && zoomer.isInMark(btPlot, sp);
+		}
+		return zoomer.isInMark(btPlot, clickXYPos(click));
 	}
 
 	private ArrayList<PamDataUnit> markedClicks;

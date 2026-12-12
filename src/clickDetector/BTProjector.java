@@ -48,6 +48,9 @@ public class BTProjector extends GeneralProjector {
 		if (iDim == 1) {
 			switch(btDisplay.getVScaleManager().getCoordinateType()) {
 			case BTDisplayParameters.DISPLAY_BEARING:
+			case BTDisplayParameters.DISPLAY_DUAL:
+			case BTDisplayParameters.DISPLAY_FUSED:
+				// combined views: the zoomer / mark coordinates are in bearing space. 
 				return ParameterType.BEARING;
 			case BTDisplayParameters.DISPLAY_AMPLITUDE:
 				return ParameterType.AMPLITUDE;
