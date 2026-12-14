@@ -1661,6 +1661,10 @@ public class PamDataBlock<Tunit extends PamDataUnit> extends PamObservable {
 		if (pamUnit == null) {
 			return 0;
 		}
+		Long startSample = pamUnit.getStartSample();
+		if (startSample == null) {
+			return 0;
+		}
 
 		mastrClockSample = Math.min(mastrClockSample, pamUnit.getStartSample());
 

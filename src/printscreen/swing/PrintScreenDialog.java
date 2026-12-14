@@ -1,6 +1,7 @@
 package printscreen.swing;
 
 import java.awt.BorderLayout;
+import java.awt.FlowLayout;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Window;
@@ -16,6 +17,7 @@ import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JRadioButton;
+import javax.swing.JTextField;
 import javax.swing.border.TitledBorder;
 
 import PamController.PamControlledUnit;
@@ -62,12 +64,22 @@ public class PrintScreenDialog extends PamDialog {
 	
 	private PamSettingsIconButton triggerFilter;
 	
+	private JTextField triggerDelay;
+	
 	private PrintScreenDialog(PrintScreenControl printScreenControl, Window parentFrame) {
 		super(parentFrame, "Print Screen Options", true);
 		this.printScreenControl = printScreenControl;
+
+		typesList = new JComboBox<>();
+		String[] types = ImageIO.getWriterFileSuffixes();
+		for (int i = 0; i < types.length; i++) {
+			typesList.addItem(types[i]);
+		}
 		
 		fullFrames = new JRadioButton("All frames");
 		specifyTab = new JRadioButton("Specific tab");
+		fullFrames.setToolTipText("Grab full PAMGuard frame (what's saves is what you see)");
+		specifyTab.setToolTipText("Specify a tab from the display (that tab will be saved whatever you're actually looking at");
 		ButtonGroup bg = new ButtonGroup();
 		bg.add(specifyTab);
 		bg.add(fullFrames);
@@ -97,17 +109,21 @@ public class PrintScreenDialog extends PamDialog {
 		folderSelector = new SelectFolder("Output Folder", 30, true);
 		folderSelector.setSubFolderButtonName("Store in sub folders by date");
 		JComponent panel;
-		mainPanel.add(panel = folderSelector.getFolderPanel());
-		panel.setBorder(new TitledBorder("Output Folder"));
+		JPanel outerSelPanel = new JPanel(new BorderLayout());
+		outerSelPanel.add(folderSelector.getFolderPanel(), BorderLayout.NORTH);
+		mainPanel.add(outerSelPanel);
+		outerSelPanel.setBorder(new TitledBorder("Output Folder / File Format"));
+		JPanel bPanel = new JPanel(new GridBagLayout());
+		GridBagConstraints c = new PamGridBagContraints();
+		bPanel.add(new JLabel("Output format ", JLabel.RIGHT), c);
+		c.gridx++;
+		bPanel.add(typesList, c);
+		outerSelPanel.add(new PamAlignmentPanel(bPanel, BorderLayout.WEST), BorderLayout.SOUTH);
+		
 		
 		JPanel formatPanel = new JPanel(new GridBagLayout());
-		GridBagConstraints c = new PamGridBagContraints();
+		c = new PamGridBagContraints();
 		formatPanel.setBorder(new TitledBorder("Print selection"));
-		typesList = new JComboBox<>();
-		String[] types = ImageIO.getWriterFileSuffixes();
-		for (int i = 0; i < types.length; i++) {
-			typesList.addItem(types[i]);
-		}
 		formatPanel.add(fullFrames, c);
 		c.gridx++;
 		formatPanel.add(specifyTab, c);
@@ -118,14 +134,14 @@ public class PrintScreenDialog extends PamDialog {
 		formatPanel.add(tabNames, c);
 		c.gridx = 0;
 		c.gridy++;
-		formatPanel.add(new JLabel("Output format ", JLabel.RIGHT), c);
-		c.gridx++;
-		formatPanel.add(typesList, c);
 		mainPanel.add(new PamAlignmentPanel(formatPanel, BorderLayout.WEST, true));
 		
 		enableTriggers = new JCheckBox("Triggered image saving");
 		triggerSource = new SourcePanel(this, PamDataUnit.class, false, true);
 		triggerFilter = new PamSettingsIconButton();
+		triggerDelay = new JTextField(3);
+		enableTriggers.setToolTipText("Automatically trigger screen grabs from a detector");
+		triggerDelay.setToolTipText("Delay screen capture by a number of seconds after the trigger");
 		enableTriggers.addActionListener(tabSel);
 		triggerSource.addSelectionListener(new ActionListener() {
 			@Override
@@ -142,11 +158,21 @@ public class PrintScreenDialog extends PamDialog {
 		JPanel triggerPanel = new JPanel(new GridBagLayout());
 		c.gridx = c.gridy = 0;
 		triggerPanel.setBorder(new TitledBorder("Trigger"));
+		c.gridwidth = 2;
 		triggerPanel.add(enableTriggers, c);
 		c.gridy++;
+		c.gridwidth = 4;
 		triggerPanel.add(triggerSource.getPanel(), c);
-		c.gridx++;
+		c.gridx+= c.gridwidth;
 		triggerPanel.add(triggerFilter, c);
+		c.gridy++;
+		c.gridx = 0;
+		c.gridwidth = 1;
+		triggerPanel.add(new JLabel("Trigger delay ", JLabel.RIGHT) ,c);
+		c.gridx++;
+		triggerPanel.add(triggerDelay, c);
+		c.gridx++;
+		triggerPanel.add(new JLabel(" (s)"), c);
 		mainPanel.add(new PamAlignmentPanel(triggerPanel, BorderLayout.WEST, true));
 		
 		JPanel annotationPanel = new JPanel(new BorderLayout());
@@ -197,6 +223,7 @@ public class PrintScreenDialog extends PamDialog {
 		}
 		enableTriggers.setSelected(params.autoTrigger);
 		triggerSource.setSource(params.triggerDataName);
+		triggerDelay.setText(String.format("%d",  params.triggerDelay));
 		
 		enableControls();
 	}
@@ -218,6 +245,7 @@ public class PrintScreenDialog extends PamDialog {
 		// work out what to enable in the trigger panel.
 		boolean en = enableTriggers.isSelected();
 		triggerSource.setEnabled(en);
+		triggerDelay.setEnabled(en);
 		if (en == false) {
 			triggerFilter.setEnabled(false);
 		}
@@ -245,6 +273,14 @@ public class PrintScreenDialog extends PamDialog {
 		params.triggerDataName = triggerSource.getSourceName();
 		if (params.autoTrigger && params.triggerDataName == null) {
 			return showWarning("You must select a datablock for automatic triggering");
+		}
+		try {
+			params.triggerDelay = Integer.valueOf(triggerDelay.getText());
+		}
+		catch (NumberFormatException e) {
+			if (params.autoTrigger) {
+				return showWarning("Invalid trigger delay. Must be integer");
+			}
 		}
 		return annotationsSelectionPanel.getParams();
 		

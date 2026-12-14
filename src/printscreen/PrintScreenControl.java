@@ -14,6 +14,7 @@ import java.io.Serializable;
 import javax.imageio.ImageIO;
 import javax.swing.JFrame;
 import javax.swing.JMenuItem;
+import javax.swing.Timer;
 
 import PamController.PamControlledUnit;
 import PamController.PamControlledUnitSettings;
@@ -322,7 +323,19 @@ public class PrintScreenControl extends PamControlledUnit implements PamSettings
 				return;
 			}
 			// have passed selection, so fire the save ...
-			printScreen();
+			if (printScreenParameters.triggerDelay > 0) {
+				Timer t = new Timer(printScreenParameters.triggerDelay * 1000, new ActionListener() {
+					@Override
+					public void actionPerformed(ActionEvent e) {
+						printScreen();
+					}
+				});
+				t.setRepeats(false);
+				t.start();
+			}
+			else {
+				printScreen();
+			}
 		}
 	}
 

@@ -26,6 +26,11 @@ public class PrintScreenParameters implements Serializable, Cloneable {
 	public boolean autoTrigger;
 	
 	public String triggerDataName;
+	
+	/**
+	 * Delay capture by a number of seconds. 
+	 */
+	public int triggerDelay;
 
 	/* (non-Javadoc)
 	 * @see java.lang.Object#clone()

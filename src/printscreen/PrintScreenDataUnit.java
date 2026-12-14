@@ -5,7 +5,7 @@ import java.awt.image.BufferedImage;
 import PamDetection.PamDetection;
 import PamguardMVC.PamDataUnit;
 
-public class PrintScreenDataUnit extends PamDataUnit implements PamDetection {
+public class PrintScreenDataUnit extends PamDataUnit {// implements PamDetection {
 
 	private String imageFile;
 	private BufferedImage screenImage;
