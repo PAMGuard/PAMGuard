@@ -119,6 +119,8 @@ public class UserFormAnnotationType extends DataAnnotationType<UserFormAnnotatio
 	 * @return
 	 */
 	private void readUDFTables() {
+		// rather than keeping a local variable, see if there are descriptions in memory.  
+		tablesRead = getFormsControl().getNumFormDescriptions() > 0;
 		if (tablesRead == false) {
 			getFormsControl().readUDFTables();
 			tablesRead = true;

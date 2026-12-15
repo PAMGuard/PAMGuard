@@ -162,6 +162,8 @@ public class FormDescription implements Cloneable, Comparable<FormDescription> {
 		//		setTimeOfNextSave();
 
 		findSpecialControls();
+		
+		
 	}
 
 	/**
@@ -185,6 +187,10 @@ public class FormDescription implements Cloneable, Comparable<FormDescription> {
 		ArrayList<ItemInformation> itemInfos = readUDFTable();
 
 		buildForm(itemInfos);
+//		System.out.println("Create FormDescription " + this.udfName);
+//		if (this.udfName.equals("UDF_TrackerSighting")) {
+//			Thread.dumpStack();
+//		}
 	}
 	
 	private EmptyTableDefinition createTableDefinition(String tableName) {
@@ -1093,11 +1099,13 @@ public class FormDescription implements Cloneable, Comparable<FormDescription> {
 	 * IF it's a normal form, then return a normal form.
 	 * @return
 	 */
-	public JComponent getTabComponent() {
+	public synchronized  JComponent getTabComponent() {
 		boolean isSubTabs = isSubTabs();
 		//		boolean isSubForm = (findProperty(PropertyTypes.SUBFORM) != null);
 		boolean isPopup = (findProperty(PropertyTypes.POPUP) != null);
 		boolean isHidden = (findProperty(PropertyTypes.HIDDEN) != null);
+		String formName = getFormName();
+		String niceName = getFormNiceName();
 		if (isPopup) {
 			return null;
 		}
@@ -1342,6 +1350,13 @@ public class FormDescription implements Cloneable, Comparable<FormDescription> {
 
 		if (newForm.hasCounter()){
 			subtabName+=" ("+newForm.getCounter().getData().toString()+")";
+		}
+		if (subTabPane == null ) {
+			// this really shouldn't happen !
+			getTabComponent();
+			if (subTabPane == null) {
+				getTabComponent();
+			}
 		}
 
 		subTabPane.addTab(subtabName, newForm.getComponent());
