@@ -777,6 +777,14 @@ public class SimpleMap extends JPanel implements PamObserver, PamScrollObserver,
 
 	class MapMouseMotionAdapter extends MouseMotionAdapter implements
 	MouseListener, MouseMotionListener {
+        // Experimental fix: handle physical secondary clicks once, on release.
+        private boolean macSecondaryGesture;
+        private boolean macSecondaryDragged;
+
+        private boolean isMacSecondary(MouseEvent e) {
+            return System.getProperty("os.name", "").startsWith("Mac")
+                    && e.getButton() == MouseEvent.BUTTON3 && !e.isControlDown();
+        }
 
 		@Override
 		public void mouseMoved(MouseEvent e) {
@@ -795,7 +803,11 @@ public class SimpleMap extends JPanel implements PamObserver, PamScrollObserver,
 
 		@Override
 		public void mouseDragged(MouseEvent e) {
-			if (e.isShiftDown()) {
+            if (macSecondaryGesture) {
+                macSecondaryDragged = true;
+                return;
+            }
+            if (e.isShiftDown()) {
 				mouseRotate(e);
 				return;
 			}
@@ -896,7 +908,10 @@ public class SimpleMap extends JPanel implements PamObserver, PamScrollObserver,
 
 		@Override
 		public void mouseClicked(MouseEvent e) {
-			if (externalMouseHandler.mouseClicked(e)) {
+            if (isMacSecondary(e)) {
+                return;
+            }
+            if (externalMouseHandler.mouseClicked(e)) {
 				return;
 			}
 			if (e.getClickCount() == 2 && e.getButton() == MouseEvent.BUTTON1) {
@@ -906,8 +921,18 @@ public class SimpleMap extends JPanel implements PamObserver, PamScrollObserver,
 
 		@Override
 		public void mousePressed(MouseEvent e) {
-			
-			if (externalMouseHandler.mousePressed(e)) {
+            macSecondaryGesture = isMacSecondary(e);
+            macSecondaryDragged = false;
+            if (macSecondaryGesture) {
+                // Keep coordinates current for map menu actions; do not start a mark or pan.
+                LatLong position = mapPanel.getRectProj().panel2LL(
+                        new Coordinate3d(e.getX(), e.getY(), 0.0));
+                MapController.setMouseClickLatLong(position);
+                mapPanel.getRectProj().setLastClickedMouseLatLong(position);
+                return;
+            }
+
+            if (externalMouseHandler.mousePressed(e)) {
 				return;
 			}
 
@@ -957,7 +982,23 @@ public class SimpleMap extends JPanel implements PamObserver, PamScrollObserver,
 
 		@Override
 		public void mouseReleased(MouseEvent e) {
-			if (externalMouseHandler.mouseReleased(e)) {
+            if (macSecondaryGesture && e.getButton() == MouseEvent.BUTTON3) {
+                macSecondaryGesture = false;
+                if (macSecondaryDragged) {
+                    return;
+                }
+                // Normalize popupTrigger for the AWT-to-JavaFX adapter.
+                MouseEvent popup = new MouseEvent(e.getComponent(), e.getID(),
+                        e.getWhen(), e.getModifiersEx(), e.getX(), e.getY(),
+                        e.getXOnScreen(), e.getYOnScreen(), e.getClickCount(),
+                        true, MouseEvent.BUTTON3);
+                // Preserve overlay-specific menus when available; otherwise show the map menu.
+                if (!externalMouseHandler.mouseReleased(popup)) {
+                    mapPanel.showPopupMenu(popup);
+                }
+                return;
+            }
+            if (externalMouseHandler.mouseReleased(e)) {
 				return;
 			}
 			mouseDragging = false;
