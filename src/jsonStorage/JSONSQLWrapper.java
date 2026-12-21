@@ -57,6 +57,7 @@ public class JSONSQLWrapper<DataSource extends JSONObjectData> extends JSONObjec
 	public String getPackedObject(PamDataUnit dataUnit) {
 		PamTableDefinition tableDef = sqlLogging.getTableDefinition();
 		// push the data into the val fields. 
+//		System.out.println("Fill json data for " + dataUnit.toString());
 		sqlLogging.fillTableData(sqlTypes, dataUnit, null);
 		// generate a json structure from the values in the SQL fields
 		JsonFactory jf = new JsonFactory();
