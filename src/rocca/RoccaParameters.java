@@ -241,6 +241,8 @@ import PamModel.parametermanager.PrivatePamParameterData;
  * 		* copied over the click classification code from RoccaProcess.newData to RoccaControl.analyzeOfflineClicks.
  * 		  Didn't realize that in Viewer mode, clicks were not being classified and were simply set to Ambig.  When
  * 		  RocccaProcess was upgraded with actual click classification, I forgot to change RoccaControl.
+ * </p><p>
+ * 		2026-12-26 Added setters for the output directory and both statistics files.
  * </p>
  * 
  * 
@@ -560,6 +562,16 @@ public class RoccaParameters implements Serializable, Cloneable, ManagedParamete
     }
 
     /**
+     * Set the file that contour statistics are written to. The path is used
+     * as given; it is not resolved against the output directory.
+     *
+	 * @param roccaContourStatsOutputFilename the roccaContourStatsOutputFilename to set
+	 */
+	public void setRoccaContourStatsOutputFilename(File roccaContourStatsOutputFilename) {
+		this.roccaContourStatsOutputFilename = roccaContourStatsOutputFilename;
+	}
+
+    /**
 	 * @return the stage1Link
 	 */
 	public int getStage1Link() {
@@ -578,6 +590,16 @@ public class RoccaParameters implements Serializable, Cloneable, ManagedParamete
 	public File getRoccaOutputDirectory() {
         return roccaOutputDirectory;
     }
+
+    /**
+     * Set the directory that contour and clip files are written to. This does not
+     * change the contour or sighting statistics files, which have their own setters.
+     *
+	 * @param roccaOutputDirectory the roccaOutputDirectory to set
+	 */
+	public void setRoccaOutputDirectory(File roccaOutputDirectory) {
+		this.roccaOutputDirectory = roccaOutputDirectory;
+	}
 
     public int getClassificationThreshold() {
         return classificationThreshold;
@@ -598,6 +620,16 @@ public class RoccaParameters implements Serializable, Cloneable, ManagedParamete
     public File getRoccaSightingStatsOutputFilename() {
         return roccaSightingStatsOutputFilename;
     }
+
+    /**
+     * Set the file that sighting (encounter) statistics are written to. The
+     * path is used as given; it is not resolved against the output directory.
+     *
+	 * @param roccaSightingStatsOutputFilename the roccaSightingStatsOutputFilename to set
+	 */
+	public void setRoccaSightingStatsOutputFilename(File roccaSightingStatsOutputFilename) {
+		this.roccaSightingStatsOutputFilename = roccaSightingStatsOutputFilename;
+	}
 
     public String getFilenameTemplate() {
         return filenameTemplate;
