@@ -199,9 +199,9 @@ public class DirectDrawProjector extends GeneralProjector<Coordinate3d> {
 		this.isLogScale = isLogScale;
 	}
 	@Override
-	public synchronized void addHoverData(HoverData hoverData) {
+	public synchronized HoverData addHoverData(HoverData hoverData) {
 		hoverData.setSubPlotNumber(panelId);
-		super.addHoverData(hoverData);
+		return super.addHoverData(hoverData);
 	}
 
 }

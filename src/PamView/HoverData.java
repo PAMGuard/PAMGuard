@@ -18,25 +18,6 @@ import PamguardMVC.PamDataUnit;
  */
 public class HoverData {
 	
-	public HoverData() {
-		super();
-	}
-	
-	public HoverData(Shape drawnShape, PamDataUnit pamDataUnit, int iSide, int subPlotNumber) {
-		super();
-		this.drawnShape = drawnShape;
-		this.pamDataUnit = pamDataUnit;
-		this.iSide = iSide;
-		this.subPlotNumber = subPlotNumber;
-	}
-
-	public HoverData(Coordinate3d c, PamDataUnit pamDataUnit, int iSide, int subPlotNumber) {
-		this.setCoordinate3D(c);
-		this.pamDataUnit = pamDataUnit;
-		this.iSide = iSide;
-		this.subPlotNumber = subPlotNumber;
-	}
-
 	/**
 	 * The position of the hover text (null if a shape instead)
 	 */
@@ -54,6 +35,15 @@ public class HoverData {
 	private PamDataUnit pamDataUnit;
 	
 	/**
+	 * The hover data are using in overlay marking. In some cases (Tritech track data)
+	 * the data we'll want to mark are actually the superdetections of the rgions, i.e. 
+	 * the tracks. So put this additional unit in, which will default to being the
+	 * same as pamDataUnit, but can be set to something else if we want overlay markers
+	 * to behave in a more bespoke way. 
+	 */
+	private PamDataUnit markedDataUnit;
+	
+	/**
 	 * The ambiguity. 
 	 */
 	private int iSide;
@@ -63,6 +53,25 @@ public class HoverData {
 	 * to reidentify marked / hover data. )
 	 */
 	private int subPlotNumber = -1;
+
+	public HoverData() {
+		super();
+	}
+
+	public HoverData(Shape drawnShape, PamDataUnit pamDataUnit, int iSide, int subPlotNumber) {
+		super();
+		this.drawnShape = drawnShape;
+		this.pamDataUnit = pamDataUnit;
+		this.iSide = iSide;
+		this.subPlotNumber = subPlotNumber;
+	}
+
+	public HoverData(Coordinate3d c, PamDataUnit pamDataUnit, int iSide, int subPlotNumber) {
+		this.setCoordinate3D(c);
+		this.pamDataUnit = pamDataUnit;
+		this.iSide = iSide;
+		this.subPlotNumber = subPlotNumber;
+	}
 
 	/**
 	 * Get the data unit associated with the hover data.
@@ -172,6 +181,25 @@ public class HoverData {
 	 */
 	public void setSubPlotNumber(int subPlotNumber) {
 		this.subPlotNumber = subPlotNumber;
+	}
+
+	/**
+	 * Get the dataunit to be used in marking, which may not be exactly the same. 
+	 * @return
+	 */
+	public PamDataUnit getMarkedDataUnit() {
+		if (markedDataUnit == null) {
+			return pamDataUnit;
+		}
+		return markedDataUnit;
+	}
+
+	/**
+	 * Set the data unit to be used in marking if it's not the one being hovered. 
+	 * @param markedDataUnit
+	 */
+	public void setMarkedDataUnit(PamDataUnit markedDataUnit) {
+		this.markedDataUnit = markedDataUnit;
 	}
 	
 	/**

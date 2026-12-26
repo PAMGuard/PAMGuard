@@ -621,11 +621,20 @@ abstract public class OverlayMarker extends ExtMouseAdapter implements MarkManag
 					overlap = MarkDataSelector.OVERLAP_SOME;
 				}
 
+				boolean want = false;
 				if (markDataSelector==null && overlap >= minOverlap) {
-					selectedData.add(hoverData.getDataUnit());
+					want = true;
+//					selectedData.add(hoverData.getDataUnit());
 				}
 				else if (markDataSelector!=null && markDataSelector.wantDataUnit(hoverData.getDataUnit(), overlap)) {
-					selectedData.add(hoverData.getDataUnit());
+					want = true;
+//					selectedData.add(hoverData.getDataUnit());
+				}
+				if (want) {
+					PamDataUnit dataToAdd = hoverData.getMarkedDataUnit();
+					if (dataToAdd != null && !selectedData.contains(dataToAdd)) {
+						selectedData.add(dataToAdd);
+					}
 				}
 			}
 		}

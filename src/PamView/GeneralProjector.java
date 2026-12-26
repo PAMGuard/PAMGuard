@@ -423,7 +423,7 @@ public abstract class GeneralProjector<T extends PamCoordinate> {
 	 * @param pamDataUnit corresponding data unit
 	 * @return true
 	 */
-	synchronized public boolean addHoverData(Coordinate3d coordinate3d, PamDataUnit pamDataUnit) {
+	synchronized public HoverData addHoverData(Coordinate3d coordinate3d, PamDataUnit pamDataUnit) {
 		return addHoverData(coordinate3d, pamDataUnit, 0);
 	}
 
@@ -431,8 +431,9 @@ public abstract class GeneralProjector<T extends PamCoordinate> {
 	 * Add hover data to the projector. 
 	 * @param hoverData
 	 */
-	synchronized public void addHoverData(HoverData hoverData) {
+	synchronized public HoverData addHoverData(HoverData hoverData) {
 		this.hoverData.add(hoverData);
+		return hoverData;
 	}
 	/**
 	 * 
@@ -441,23 +442,23 @@ public abstract class GeneralProjector<T extends PamCoordinate> {
 	 * @param iSide either 0 or 1 (the index, not +/- 1) 
 	 * @return true
 	 */
-	synchronized public boolean addHoverData(Coordinate3d coordinate3d, PamDataUnit pamDataUnit, int iSide) {
+	synchronized public HoverData addHoverData(Coordinate3d coordinate3d, PamDataUnit pamDataUnit, int iSide) {
 		//		if (isHoverClearing == false) return false;
 		HoverData hoverData=new HoverData(); 
 		hoverData.setCoordinate3D(coordinate3d); 
 		hoverData.setDataUnit(pamDataUnit); 
 		hoverData.setAmbiguity(iSide); 
 		addHoverData(hoverData); 
-		return true;
+		return hoverData;
 	}
 
-	synchronized public boolean addHoverData(Shape drawnShape, PamDataUnit pamDataUnit) {
+	synchronized public HoverData addHoverData(Shape drawnShape, PamDataUnit pamDataUnit) {
 		HoverData hoverData=new HoverData(); 
 		hoverData.setDataUnit(pamDataUnit); 
 		hoverData.setDrawnShape(drawnShape);
 		hoverData.setAmbiguity(0); 
 		addHoverData(hoverData); 
-		return true;
+		return hoverData;
 	}
 
 	/**

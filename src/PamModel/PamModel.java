@@ -377,7 +377,7 @@ final public class PamModel implements PamSettings {
 		mi.setHidden(!SMRUEnable.isEnable());
 		mi.setHelpPoint("displays/displaymarks/docs/displaymarks.html");
 
-		mi = PamModuleInfo.registerControlledUnit(PrintScreenControl.class.getName(), "Screen capture as image files");
+		mi = PamModuleInfo.registerControlledUnit(PrintScreenControl.class.getName(), "Screen capture");
 		mi.setToolTipText(PrintScreenControl.getToolTip());
 		mi.setModulesMenuGroup(utilitiesGroup);
 //		mi.setMaxNumber(1);
