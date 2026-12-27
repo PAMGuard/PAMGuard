@@ -1,5 +1,6 @@
 package binaryFileStorage;
 
+import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
@@ -70,35 +71,30 @@ public class BinaryHeader implements Serializable, ManagedParameters {
 	 * @return true if successful
 	 */
 	public boolean writeHeader(DataOutputStream dos) {
-		// first work out the total number of bytes in the header. 
-		int headLen = 12 + pamguard.length() + pamguardVersion.length() + 
-		pamguardBranch.length() + 8 + 8 + 8 + // three 8's for the three times
-		2 + moduleType.length() +
-		2 + moduleName.length() + 
-		2 + streamName.length() +
-		4;
-		if (extraInfo != null) {
-			headLen += extraInfo.length;
-		}
-		byte[] bytes;
+		/*
+		 * 2026-12-27 Write the fields to memory first, so that the length counts the
+		 * bytes writeUTF really uses. It was at least 4 bytes short before this.
+		 */
+		ByteArrayOutputStream fieldBytes = new ByteArrayOutputStream();
+		DataOutputStream fields = new DataOutputStream(fieldBytes);
+		int extraInfoLen = extraInfo == null ? 0 : extraInfo.length;
 		try {
-			dos.writeInt(headLen);
-			dos.writeInt(BinaryTypes.FILE_HEADER);
-			dos.writeInt(headerFormat);
-			dos.write(pamguard.getBytes());
-			dos.writeUTF(pamguardVersion);
-			dos.writeUTF(pamguardBranch);
-			dos.writeLong(dataDate);
-			dos.writeLong(analysisDate);
-			dos.writeLong(fileStartSample);
-			dos.writeUTF(moduleType);
-			dos.writeUTF(moduleName);
-			dos.writeUTF(streamName);
-			if (extraInfo == null) {
-				dos.writeInt(0);
-			}
-			else {
-				dos.writeInt(extraInfo.length);
+			fields.writeInt(BinaryTypes.FILE_HEADER);
+			fields.writeInt(headerFormat);
+			fields.write(pamguard.getBytes());
+			fields.writeUTF(pamguardVersion);
+			fields.writeUTF(pamguardBranch);
+			fields.writeLong(dataDate);
+			fields.writeLong(analysisDate);
+			fields.writeLong(fileStartSample);
+			fields.writeUTF(moduleType);
+			fields.writeUTF(moduleName);
+			fields.writeUTF(streamName);
+			fields.writeInt(extraInfoLen);
+			// 4 for the length itself.
+			dos.writeInt(4 + fieldBytes.size() + extraInfoLen);
+			fieldBytes.writeTo(dos);
+			if (extraInfo != null) {
 				dos.write(extraInfo);
 			}
 		} catch (IOException e) {
