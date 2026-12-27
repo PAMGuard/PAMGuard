@@ -11,6 +11,8 @@ import java.awt.GridBagLayout;
 import java.awt.Insets;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
+import java.util.ArrayList;
+import java.util.List;
 
 import javax.swing.BoxLayout;
 import javax.swing.JCheckBox;
@@ -38,6 +40,9 @@ import dataMap.filemaps.OfflineFileParameters;
  * Main dialog for acquisition control. Takes plug in panels from
  * the various sound systems to give more device specific controls where
  * necessary.
+ * <p>
+ * Modified 2026-12-27 for issue 281: a new selection in a FolderInputSystem is only kept
+ * if the user presses OK with that system selected.
  *
  * @author Doug Gillespie
  *
@@ -60,6 +65,11 @@ public class AcquisitionDialog extends PamDialog {
 	private PPSDialogPanel ppsDialogPanel;
 
 	private DaqSystem currentDaqSystem;
+
+	/**
+	 * True once OK has been pressed and all of the parameters were valid.
+	 */
+	private boolean accepted = false;
 
 	private JComboBox deviceType;
 
@@ -163,19 +173,54 @@ public class AcquisitionDialog extends PamDialog {
 		acquisitionControl = daqControl;
 //		singleInstance = null;
 
-		if (singleInstance == null || singleInstance.getOwner() != parentFrame) {
-			singleInstance = new AcquisitionDialog(parentFrame);
+		/*
+		 * Filling in the controls starts to change the folder selection, so remember it
+		 * first, before the dialog is created.
+		 */
+		List<FolderInputSystem> folderSystems = rememberFolderSelections(daqControl);
+		DaqSystem acceptedSystem = null;
+		try {
+			if (singleInstance == null || singleInstance.getOwner() != parentFrame) {
+				singleInstance = new AcquisitionDialog(parentFrame);
+			}
+			singleInstance.accepted = false;
+
+			singleInstance.setParams();
+
+			singleInstance.sortChannelLists();
+
+			singleInstance.setVisible(true);
+
+			if (singleInstance.accepted) {
+				acceptedSystem = singleInstance.currentDaqSystem;
+			}
+
+			singleInstance.sortChannelLists(); // Xiao Yan Deng
+
+			// if it closed in any way other than a successful OK, treat it as cancelled.
+			return singleInstance.accepted ? acquisitionParameters : null;
 		}
+		finally {
+			for (FolderInputSystem folderSystem : folderSystems) {
+				folderSystem.dialogClosed(folderSystem == acceptedSystem);
+			}
+		}
+	}
 
-		singleInstance.setParams();
-
-		singleInstance.sortChannelLists();
-
-		singleInstance.setVisible(true);
-
-		singleInstance.sortChannelLists(); // Xiao Yan Deng
-
-		return acquisitionParameters;
+	/**
+	 * Tell all folder systems to remember their current selection.
+	 * @return list of folder systems, each of which must be told when the dialog closes.
+	 */
+	private static List<FolderInputSystem> rememberFolderSelections(AcquisitionControl daqControl) {
+		List<FolderInputSystem> folderSystems = new ArrayList<>();
+		for (DaqSystem daqSystem : daqControl.systemList) {
+			if (daqSystem instanceof FolderInputSystem) {
+				FolderInputSystem folderSystem = (FolderInputSystem) daqSystem;
+				folderSystem.dialogOpening();
+				folderSystems.add(folderSystem);
+			}
+		}
+		return folderSystems;
 	}
 
 	private void setParams() {
@@ -286,6 +331,7 @@ public class AcquisitionDialog extends PamDialog {
 	// read parameters back from the dialog
 	@Override
 	public boolean getParams() {
+		accepted = false;
 		try {
 			acquisitionParameters.daqSystemType = (String) deviceType.getSelectedItem();
 			acquisitionParameters.sampleRate = Float.valueOf(sampleRate.getText());
@@ -357,6 +403,7 @@ public class AcquisitionDialog extends PamDialog {
 			}
 		}
 
+		accepted = true;
 		return true;
 	}
 
@@ -378,6 +425,7 @@ public class AcquisitionDialog extends PamDialog {
 
 	@Override
 	public void cancelButtonPressed() {
+		accepted = false;
 		acquisitionParameters = null;
 	}
 	@Override

@@ -292,6 +292,11 @@ public abstract class FileListWorker<T extends File> implements PamWorkWrapper<F
 	@Override
 	public final void taskFinished(FileListData<T> result) {
 		oldFileList = result;
+		if (result == null) {
+			// 2026-12-27, issue 281: the background task failed, so there is nothing to sort or send.
+			fileListUser.fileListFailed();
+			return;
+		}
 		sortFiles(result);
 		fileListUser.newFileList(result);
 	}

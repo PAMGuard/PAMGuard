@@ -29,6 +29,16 @@ is reached, check the 'repeat' box.</p>
 <p>If you don't want to select all files in a folder, then navigate into the folder and highlight
 just the files you want to analyse.</p>
 
+<!-- Modified 2026-12-27 for issue 281: added section on different sample rates -->
+<h3>Files with different sample rates</h3>
+<p>PAMGuard normally expects all of the selected files to have the same sample rate. In the standard (Swing)
+version of PAMGuard, if two or more different sample rates are found when you press OK, you will be asked to
+confirm that you want to use all of the files. Select 'No' to return to the settings, where your new selection
+is still shown so that you can change it. To go back to the files you were using before you opened the settings,
+press 'Cancel'. This question is only a warning: it does not change the sample rate of the files.</p>
+<p>The sample rates of SoundTrap .sud files, and of files that can't be read, are not known to this check, so
+you will not be asked about them.</p>
+
 <h3>Merging files</h3>
 <p>Files will be analysed in alphabetical order. It is not uncommon that a single recording session will have 
 been broken into many short files. You can have PAMGuard merge files which are part of continuous

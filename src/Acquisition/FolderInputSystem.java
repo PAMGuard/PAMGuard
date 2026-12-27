@@ -27,10 +27,12 @@ import javax.swing.JMenuItem;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.JTextField;
+import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import javax.swing.border.TitledBorder;
 
 import Acquisition.filedate.FileDateDialogStrip;
+import Acquisition.filetypes.SoundFileType;
 import Acquisition.layoutFX.AcquisitionPaneFX;
 import Acquisition.layoutFX.DAQSettingsPane;
 import Acquisition.layoutFX.FolderInputPane;
@@ -48,11 +50,13 @@ import PamUtils.PamFileChooser;
 import PamUtils.PamFileFilter;
 import PamUtils.worker.PamWorkMonitor;
 import PamUtils.worker.PamWorkProgressMessage;
+import PamUtils.worker.PamWorkWrapper;
 import PamUtils.worker.PamWorker;
 import PamUtils.worker.filelist.FileListData;
 import PamUtils.worker.filelist.WavFileType;
 import PamUtils.worker.filelist.WavListUser;
 import PamUtils.worker.filelist.WavListWorker;
+import PamView.dialog.PamDialog;
 import PamView.dialog.PamGridBagContraints;
 import PamView.dialog.PamLabel;
 import PamView.dialog.warn.WarnOnce;
@@ -66,6 +70,10 @@ import pamguard.GlobalArguments;
  * Read multiple files in sequence. Options exist to either pause and
  * restart analysis after each file, or to merge files into one long
  * continuous sound stream.
+ * <p>
+ * Modified 2026-12-27 for issue 281: ask the user to confirm a selection of files
+ * with different sample rates, and go back to the previous selection if the dialog is
+ * cancelled (Swing dialog only).
  *
  * @author Doug Gillespie
  *
@@ -492,8 +500,11 @@ public class FolderInputSystem extends FileInputSystem implements PamSettings, D
 				 */
 				wavListWorker.startFileListProcessSync(rootList, useSubFolders, true);
 			}
+			else if (PamGUIManager.isSwing()) {
+				startSwingFileList(rootList, useSubFolders);
+			}
 			else {
-				//Swing way
+				//FX, before the FX settings pane has been created
 				wavListWorker.startFileListProcess(PamController.getMainFrame(), rootList,
 						useSubFolders, true);
 			}
@@ -670,6 +681,219 @@ public class FolderInputSystem extends FileInputSystem implements PamSettings, D
 
 	}
 
+	/**
+	 * Keeps track of the current file listing in the Swing GUI.
+	 */
+	private final FolderListTracker listTracker = new FolderListTracker();
+
+	/**
+	 * Worker for the current file listing in the Swing GUI.
+	 */
+	private WavListWorker swingListWorker;
+
+	/**
+	 * Start listing files for the Swing GUI. Each new selection has its own worker, so that
+	 * a listing which is still running for an earlier selection can't be mistaken for it.
+	 * @param rootList files and folders to list
+	 * @param useSubFolders include sub folders
+	 */
+	private void startSwingFileList(String[] rootList, boolean useSubFolders) {
+		if (!listTracker.canReuse(rootList, useSubFolders)) {
+			FolderListTracker.Listing listing = listTracker.begin(rootList, useSubFolders);
+			swingListWorker = new WavListWorker(new WavListUser() {
+				@Override
+				public void newFileList(FileListData<WavFileType> fileListData) {
+					useSwingFileList(listing, fileListData);
+				}
+
+				@Override
+				public void fileListFailed() {
+					listTracker.fail(listing);
+				}
+			});
+		}
+		FolderListTracker.Listing listing = listTracker.getCurrent();
+		boolean started = false;
+		try {
+			// for an unchanged selection, the worker will send its existing list again.
+			swingListWorker.startFileListProcess(PamController.getMainFrame(), rootList, useSubFolders, true);
+			started = true;
+		}
+		finally {
+			if (!started) {
+				listTracker.fail(listing);
+			}
+		}
+	}
+
+	/**
+	 * Use the files from a listing, unless something else has been selected since it started.
+	 * @param listing the listing that the files are from
+	 * @param fileListData list of files
+	 */
+	private void useSwingFileList(FolderListTracker.Listing listing, FileListData<WavFileType> fileListData) {
+		if (savedSelection != null && savedSelection.listing == listing) {
+			// even if it's still current, it will be needed if the dialog is cancelled later.
+			savedSelection.lateFileList = fileListData;
+		}
+		if (!listTracker.isCurrent(listing)) {
+			return;
+		}
+		boolean used = false;
+		try {
+			newFileList(fileListData);
+			used = true;
+		}
+		finally {
+			// anything thrown carries on up to the event thread, which will report it.
+			if (used) {
+				listTracker.finish(listing);
+			}
+			else {
+				listTracker.fail(listing);
+			}
+		}
+	}
+
+	/**
+	 * The selection from before the Swing dialog opened. Null when the dialog isn't open.
+	 */
+	private SavedSelection savedSelection;
+
+	/**
+	 * @return true if files are being selected with the Swing dialog, and not for the viewer.
+	 */
+	private boolean isSwingSelection() {
+		return PamGUIManager.isSwing() && !acquisitionControl.isViewer();
+	}
+
+	/**
+	 * Called before the Swing dialog puts anything into its controls. Selections take
+	 * effect as soon as they are made, so remember what to go back to.
+	 */
+	void dialogOpening() {
+		savedSelection = isSwingSelection() ? new SavedSelection() : null;
+	}
+
+	/**
+	 * Called when the Swing dialog has closed.
+	 * @param keepSelection true if OK was pressed, everything in the dialog was valid and
+	 * this is the selected system. Otherwise go back to the earlier selection.
+	 */
+	void dialogClosed(boolean keepSelection) {
+		SavedSelection saved = savedSelection;
+		savedSelection = null;
+		if (saved == null) {
+			return;
+		}
+		if (keepSelection) {
+			resetToStart(); // not done in dialogGetParams, since OK could still have been refused.
+		}
+		else {
+			saved.restore();
+		}
+	}
+
+	/**
+	 * Everything that changes when files are selected in the Swing dialog. The position in
+	 * the files is never put back, because processing can move on to the next file while
+	 * the dialog is open.
+	 */
+	private class SavedSelection {
+
+		private final SavedFolderParameters params = new SavedFolderParameters(folderInputParameters);
+
+		private final FolderListTracker.Listing listing = listTracker.getCurrent();
+
+		private final boolean listingReady = listTracker.isReady(listing);
+
+		private final WavListWorker listWorker = swingListWorker;
+
+		private final ArrayList<WavFileType> files = allFiles;
+
+		private final List<SoundFileType> fileTypes = getSelectedFileTypes();
+
+		// these four are only used to see if processing has moved on.
+		private final int fileIndex = currentFileIndex;
+
+		private final long analysisTime = currentAnalysisTime;
+
+		private final long samplesRead = readFileSamples;
+
+		private final AudioInputStream openStream = audioStream;
+
+		private final long nFileSamples = fileSamples;
+
+		private final int progressMinimum = folderProgress.getMinimum();
+
+		private final int progressMaximum = folderProgress.getMaximum();
+
+		private final int progressValue = folderProgress.getValue();
+
+		private final String progressText = folderProgress.getString();
+
+		/**
+		 * Latest result of the remembered listing, if there has been one since the dialog
+		 * opened. Only needed if the listing was still running at that time.
+		 */
+		private FileListData<WavFileType> lateFileList;
+
+		/**
+		 * @return true if any processing has happened since the dialog opened.
+		 */
+		private boolean hasMovedOn() {
+			return currentFileIndex != fileIndex || currentAnalysisTime != analysisTime
+					|| readFileSamples != samplesRead || audioStream != openStream;
+		}
+
+		private void restore() {
+			params.restore();
+			// from here on, results of listings started in the dialog will be ignored.
+			listTracker.restore(listing);
+			if (listingReady) {
+				listTracker.finish(listing); // in case using it again in the dialog failed.
+			}
+			swingListWorker = listWorker;
+			allFiles = files;
+			setSelectedFileTypes(fileTypes);
+			folderProgress.setMinimum(progressMinimum);
+			folderProgress.setMaximum(progressMaximum);
+			if (hasMovedOn()) {
+				setFolderProgress(); // latest position, out of the restored number of files
+			}
+			else {
+				fileSamples = nFileSamples;
+				folderProgress.setValue(progressValue);
+				folderProgress.setString(progressText);
+			}
+			if (!listingReady && lateFileList != null) {
+				/*
+				 * It finished while the dialog was open, so the remembered files are out of date.
+				 * Use the new ones straight away, then update everything else that depends on them.
+				 */
+				lateFileList.sort();
+				allFiles = lateFileList.getListCopy();
+				SwingUtilities.invokeLater(() -> useSwingFileList(listing, lateFileList));
+			}
+			if (allFiles == null || allFiles.isEmpty()) {
+				clearFileInformation();
+			}
+		}
+
+		/**
+		 * With no files to list, nothing else will clear these before the dialog is next shown.
+		 */
+		private void clearFileInformation() {
+			if (fileDateStrip != null) {
+				fileDateStrip.clearDate();
+				fileDateStrip.setNfiles(" ");
+			}
+			if (audioLoaderHolder != null) {
+				audioLoaderHolder.removeAll();
+			}
+		}
+	}
+
 	@Override
 	public void interpretNewFile(WavFileType newFile) {
 		if (newFile == null) {
@@ -714,19 +938,23 @@ public class FolderInputSystem extends FileInputSystem implements PamSettings, D
 
 		// also open up the first file and get the sample rate and number of channels from it
 		// and set these
-		File file = getCurrentFile();
+		File file = getPreviewFile();
 		if (file == null) return;
 		AudioInputStream audioStream;
 
 
 		/****Swing GUI stuff****/
-		if (file.isFile() && !file.isHidden() && acquisitionDialog != null) {
+		// a late list must not change the settings of another system that's now selected in the dialog
+		if (file.isFile() && !file.isHidden() && acquisitionDialog != null
+				&& (savedSelection == null || acquisitionDialog.getCurrentDaqSystem() == this)) {
 			//Hidden files should not be used in analysis...
 			try {
 //				System.out.println("FolderInputSystem: Opening file for audio info: " + file.getName());
 				audioStream = PamAudioFileManager.getInstance().getAudioInputStream(file);
 				AudioFormat audioFormat = audioStream.getFormat();
-				fileSamples = audioStream.getFrameLength();
+				if (savedSelection == null) { // otherwise a file may be running, and this isn't it
+					fileSamples = audioStream.getFrameLength();
+				}
 				acquisitionDialog.setSampleRate(audioFormat.getSampleRate());
 				acquisitionDialog.setChannels(fudgeNumChannels(audioFormat.getChannels()));
 				audioStream.close();
@@ -794,6 +1022,19 @@ public class FolderInputSystem extends FileInputSystem implements PamSettings, D
 	}
 
 	/**
+	 * Get the file to use for the sample rate, channels and date in the settings. While the
+	 * Swing dialog is open this is the first file, since that's where processing starts after
+	 * OK. The current position may be for a different list of files.
+	 * @return file, or null if there isn't one.
+	 */
+	private WavFileType getPreviewFile() {
+		if (savedSelection != null && allFiles != null && !allFiles.isEmpty()) {
+			return allFiles.get(0);
+		}
+		return getCurrentFile();
+	}
+
+	/**
 	 * Show the date of the first file in the dialog.
 	 */
 	public void setFileDateText() {
@@ -802,7 +1043,7 @@ public class FolderInputSystem extends FileInputSystem implements PamSettings, D
 			return;
 		}
 		if (allFiles.size() > 0) {
-			long fileTime = getFileStartTime(getCurrentFile());
+			long fileTime = getFileStartTime(getPreviewFile());
 			//			fileDateText.setText(PamCalendar.formatDateTime(fileTime));
 			getDialogPanel(); // make sure it's created
 			if (fileDateStrip != null) {
@@ -1015,12 +1256,137 @@ public class FolderInputSystem extends FileInputSystem implements PamSettings, D
 		return FolderInputParameters.serialVersionUID;
 	}
 
+	/**
+	 * Check the sample rates of the selected files and, if there is more than one, ask the
+	 * user if that's what they want. Called from the Swing dialog when OK is pressed.
+	 * @return true to continue, false to return to the dialog.
+	 */
+	private boolean confirmSampleRates() {
+		if (!isSwingSelection()) {
+			return true;
+		}
+		FolderListTracker.Listing listing = listTracker.getCurrent();
+		if (listing == null) {
+			return true; // nothing has been selected
+		}
+		if (listTracker.hasFailed(listing)) {
+			return PamDialog.showWarning(acquisitionDialog, "Sound files",
+					"The selected sound files could not be listed or opened.\n"
+					+ "Please select the files or folder again, or make a different selection.");
+		}
+		if (!listTracker.isReady(listing)) {
+			return PamDialog.showWarning(acquisitionDialog, "Sound files",
+					"The list of sound files is not complete.\n"
+					+ "Please wait for it to finish, or select the files or folder again.");
+		}
+		List<File> files = SampleRateCheck.distinctFiles(allFiles);
+		if (!SampleRateCheck.isWorthScanning(files)) {
+			return true;
+		}
+		return SampleRateCheck.accept(() -> listTracker.isReady(listing),
+				() -> new SampleRateScan(files).runScan(),
+				result -> acquisitionDialog.showQuestion(acquisitionDialog, "Different sample rates",
+						result.getQuestion(mergeFiles.isSelected())));
+	}
+
+	/**
+	 * Reads sample rates in a background thread while showing a modal progress dialog.
+	 */
+	private class SampleRateScan implements PamWorkWrapper<SampleRateCheck.Result> {
+
+		private final List<File> files;
+
+		private volatile boolean cancelled = false;
+
+		private SampleRateCheck.Result result;
+
+		private boolean failed = false;
+
+		/**
+		 * The file being read. Still set after an error, to tell the user which file it was.
+		 */
+		private volatile File lastFile;
+
+		/**
+		 * Last progress sent to the dialog. Only used in the worker thread.
+		 */
+		private int lastPercent = -1;
+
+		private SampleRateScan(List<File> files) {
+			this.files = files;
+		}
+
+		/**
+		 * Run the scan. Must be called from the AWT thread, where creating the PamWorker
+		 * shows the dialog and doesn't return until the dialog has closed.
+		 * @return the result, or null if the scan failed or the user closed the dialog before the end.
+		 */
+		private SampleRateCheck.Result runScan() {
+			new PamWorker<SampleRateCheck.Result>(this, acquisitionDialog, 1, "Checking sample rates");
+			cancelled = true; // no effect unless it's still running.
+			if (failed) {
+				File file = lastFile;
+				PamDialog.showWarning(acquisitionDialog, "Sound files", file == null ?
+						"The sample rate check stopped because of an error.\n"
+						+ "Please check your files, or change your selection." :
+						"The sample rate check stopped because of an error at file " + file.getName() + ".\n"
+						+ "Please check this file, or change your selection.");
+			}
+			return result;
+		}
+
+		@Override
+		public SampleRateCheck.Result runBackgroundTask(PamWorker<SampleRateCheck.Result> pamWorker) {
+			return SampleRateCheck.scan(files, this::readSampleRate, () -> cancelled,
+					n -> showProgress(pamWorker, n));
+		}
+
+		private float readSampleRate(File file) throws Exception {
+			lastFile = file;
+			float sampleRate;
+			try {
+				sampleRate = SampleRateCheck.readSampleRate(file);
+			}
+			catch (Exception e) {
+				lastFile = null; // the scan carries on after an exception, but not after an error.
+				throw e;
+			}
+			lastFile = null;
+			return sampleRate;
+		}
+
+		/**
+		 * Only send whole percentages, so that a large folder can't swamp the AWT thread.
+		 */
+		private void showProgress(PamWorker<SampleRateCheck.Result> pamWorker, int nChecked) {
+			int percent = (int) (nChecked * 100L / files.size());
+			if (percent != lastPercent) {
+				lastPercent = percent;
+				pamWorker.update(new PamWorkProgressMessage(percent,
+						String.format("Checked %d of %d files", nChecked, files.size())));
+			}
+		}
+
+		@Override
+		public void taskFinished(SampleRateCheck.Result result) {
+			this.result = result;
+			// the worker gives null after an error, but so does a scan that was cancelled.
+			failed = result == null && !cancelled;
+		}
+	}
+
 	@Override
 	public boolean dialogGetParams() {
+		// do this first, so that the options below don't change if the user goes back to the dialog.
+		if (!confirmSampleRates()) {
+			return false;
+		}
 		folderInputParameters.subFolders = subFolders.isSelected();
 		folderInputParameters.mergeFiles = mergeFiles.isSelected();
 		folderInputParameters.repeatLoop = repeat.isSelected();
-		resetToStart();
+		if (savedSelection == null) {
+			resetToStart(); // otherwise wait for dialogClosed
+		}
 		if (skipSecondsField!=null) {
 			try {
 				Double skipSeconds = Double.valueOf(skipSecondsField.getText())*1000.; // saved in millis.
